@@ -35,8 +35,9 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
   assert.match(html, /Calm voice/i);
   assert.match(html, /Clean table/i);
   assert.match(html, /Helping hands/i);
-  assert.match(html, /All of us!/i);
-  assert.match(html, /stars earned together today/i);
+  assert.match(html, /Feed Beary!/i);
+  assert.match(html, /Watch Beary grow/i);
+  assert.match(html, /Progress from Baby Beary to Toddler Beary/i);
   assert.match(html, /projector-stage/i);
   assert.match(html, /projector-stage__main/i);
   assert.match(html, /scoreboard-toolbar/i);
@@ -46,12 +47,17 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
   assert.match(html, /vertical-leaderboard/i);
   assert.match(html, /leaderboard-lane/i);
   assert.match(html, /star-tower/i);
-  assert.match(html, /group-star-bucket/i);
+  assert.match(html, /group-star-bearcat/i);
+  assert.match(html, /beary-baby-closed\.png/i);
+  assert.match(html, /beary-baby-open\.png/i);
+  assert.match(html, /data-beary-stage="baby"/i);
+  assert.match(html, /Baby Beary has eaten 0 stars today/i);
+  assert.match(html, /school-summary__total[\s\S]*?<strong>0<\/strong>[\s\S]*?stars today/i);
   assert.match(html, /Sunny Bunnies/i);
   assert.match(html, /Teacher/i);
   assert.doesNotMatch(
     html,
-    /celebration-banner|kid-award-scene|star-trail|star-track|star-tower__line|star-tower__floor/i,
+    /celebration-banner|kid-award-scene|star-trail|star-track|star-tower__line|star-tower__floor|group-star-bucket/i,
   );
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton|Building your site/i);
 });
@@ -150,7 +156,8 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   const summaryEnd = board.indexOf("</aside>", summaryStart);
   assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
   const summarySource = board.slice(summaryStart, summaryEnd);
-  assert.match(summarySource, /<GroupStarBucket/);
+  assert.match(summarySource, /<GroupStarBearcat/);
+  assert.doesNotMatch(summarySource, /<GroupStarBucket/);
   assert.doesNotMatch(summarySource, /kind-choice-pictures/);
   assert.match(
     styles,
@@ -158,7 +165,7 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
   assert.match(
     styles,
-    /\.scoreboard-kind-row\s*\{[\s\S]*display:\s*flex[\s\S]*flex-wrap:\s*nowrap/,
+    /\.scoreboard-kind-row\s*\{[\s\S]*display:\s*grid[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)[\s\S]*width:\s*100%/,
   );
   assert.match(
     styles,
@@ -235,23 +242,204 @@ test("vertical lane reordering supports a projector motion override and non-WAAP
   assert.match(styles, /\.board-shell\.motion-off \.leaderboard-lane\.is-new-star[\s\S]*outline:/);
 });
 
-test("the school total uses a visibly filling group bucket", async () => {
-  const [board, bucket, styles] = await Promise.all([
+test("the school total advances a bottom-anchored, growing and chomping Beary", async () => {
+  const [board, bearcat, styles] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/GroupStarBucket.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
 
-  assert.match(board, /<GroupStarBucket/);
-  assert.match(board, /<GroupStarBucket[\s\S]*total=\{payload\.schoolTotalToday\}/);
-  assert.match(board, /<GroupStarBucket[\s\S]*awardCount=\{groupAwardCount\}/);
-  assert.match(bucket, /const fillPercent = Math\.min\(100, \(safeTotal \/ sharedGoal\) \* 100\)/);
-  assert.match(bucket, /--group-fill/);
-  assert.match(bucket, /aria-label=\{`\$\{safeTotal\} stars earned together today/);
-  assert.match(styles, /\.group-star-bucket/);
-  assert.match(styles, /\.group-star-bucket__(?:fill|stars)/);
-  assert.match(styles, /--group-fill/);
-  assert.match(styles, /@keyframes groupBucketStarDrop/);
+  assert.match(board, /<GroupStarBearcat/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*total=\{payload\.schoolTotalToday\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*awardCount=\{groupAwardCount\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*celebrationKey=\{celebration\?\.nonce \?\? 0\}/);
+  assert.doesNotMatch(board, /GroupStarBucket/);
+
+  const summaryStart = board.indexOf('<aside className="school-summary"');
+  const summaryEnd = board.indexOf("</aside>", summaryStart);
+  assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
+  const summarySource = board.slice(summaryStart, summaryEnd);
+  assert.match(summarySource, /<strong>\{payload\.schoolTotalToday\}<\/strong>/);
+  assert.match(summarySource, /<strong>Feed Beary!<\/strong>/);
+  assert.ok(
+    summarySource.indexOf("school-summary__total") < summarySource.indexOf("<GroupStarBearcat"),
+    "the exact star total and Feed Beary heading should appear above the mascot",
+  );
+
+  assert.match(bearcat, /const safeTotal = Math\.max\(0, Math\.floor\(total\)\)/);
+  assert.match(bearcat, /const progress = bearyStageProgress\(safeTotal, thresholds\)/);
+  assert.match(bearcat, /const stageLabel = BEARY_STAGE_LABELS\[progress\.stage\]/);
+  assert.match(bearcat, /const growthRange:[\s\S]*baby: \[0\.54, 0\.64\][\s\S]*toddler: \[0\.64, 0\.74\][\s\S]*kid: \[0\.74, 0\.84\][\s\S]*teen: \[0\.84, 0\.94\][\s\S]*adult: \[0\.94, 1\.04\][\s\S]*swole: \[1\.1, 1\.1\]/);
+  assert.match(bearcat, /const growth = growthStart \+ \(growthEnd - growthStart\) \* progress\.fillRatio/);
+  assert.match(bearcat, /--bearcat-fill/);
+  assert.match(bearcat, /--bearcat-growth/);
+  assert.match(bearcat, /--bearcat-mouth-y/);
+  assert.match(bearcat, /group-star-bearcat--\$\{progress\.stage\}/);
+  assert.match(bearcat, /data-beary-stage=\{progress\.stage\}/);
+  assert.match(bearcat, /Math\.min\(Math\.max\(0, Math\.floor\(awardCount\)\), 12\)/);
+  assert.match(bearcat, /Array\.from\(\{ length: visibleDrops \}/);
+  assert.match(bearcat, /key=\{`\$\{celebrationKey\}-\$\{index\}`\}/);
+  assert.match(bearcat, /key=\{`beary-\$\{progress\.stage\}-\$\{celebrationKey\}`\}/);
+  assert.match(bearcat, /import Image from "next\/image"/);
+  assert.match(bearcat, /src=\{`\/beary-\$\{progress\.stage\}-closed\.png`\}/);
+  assert.match(bearcat, /src=\{`\/beary-\$\{progress\.stage\}-open\.png`\}/);
+  assert.match(bearcat, /group-star-bearcat__frame--closed/);
+  assert.match(bearcat, /group-star-bearcat__frame--open/);
+  assert.match(bearcat, /group-star-bearcat__level/);
+  assert.match(bearcat, /\{stageLabel\}/);
+  assert.match(bearcat, /\$\{progress\.starsToNext\} ★ to \$\{nextStageLabel\}/);
+  assert.match(bearcat, /role="progressbar"/);
+  assert.match(bearcat, /aria-valuemin=\{progress\.stage === "swole" \? 0 : progress\.start\}/);
+  assert.match(bearcat, /aria-valuenow=\{progressValue\}/);
+  assert.match(bearcat, /aria-valuemax=\{progress\.goal\}/);
+  assert.match(bearcat, /aria-valuetext=\{nextStageLabel \?/);
+
+  assert.match(
+    styles,
+    /\.group-star-bearcat\s*\{[\s\S]*align-items:\s*end[\s\S]*margin-top:\s*auto/,
+  );
+  assert.match(
+    styles,
+    /\.group-star-bearcat__mascot\s*\{[\s\S]*bottom:\s*0[\s\S]*scale\(var\(--bearcat-growth\)\)[\s\S]*transform-origin:\s*50% 100%/,
+  );
+  assert.match(styles, /\.group-star-bearcat__fill\s*\{[\s\S]*scaleY\(var\(--bearcat-fill\)\)/);
+  assert.match(styles, /\.group-star-bearcat__drops i\s*\{[\s\S]*animation:\s*bearcatStarFeed/);
+  assert.match(styles, /\.group-star-bearcat\.is-feeding \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*bearcatNibble/);
+  assert.match(
+    styles,
+    /\.group-star-bearcat\.is-feeding \.group-star-bearcat__frame--open\s*\{[\s\S]*animation:\s*bearyJawChomp/,
+  );
+  assert.match(styles, /@keyframes bearcatStarFeed/);
+  assert.match(styles, /@keyframes bearcatNibble/);
+  const jawAnimation = styles.match(/@keyframes bearyJawChomp\s*\{([\s\S]*?)\n\}/);
+  assert.ok(jawAnimation, "Beary should have a dedicated jaw-chomp animation");
+  assert.match(jawAnimation[1], /24%, 34%[^{]*\{\s*opacity:\s*0/);
+  assert.match(jawAnimation[1], /48%, 58%[^{]*\{\s*opacity:\s*0/);
+  assert.match(jawAnimation[1], /73%, 83%[^{]*\{\s*opacity:\s*0/);
+  assert.match(styles, /@keyframes bearcatSnackSparkle/);
+  assert.match(
+    styles,
+    /\.board-shell\.motion-off \.group-star-bearcat__drops,[\s\S]*\.board-shell\.motion-off \.group-star-bearcat__sparkles[\s\S]*display:\s*none !important/,
+  );
+  assert.match(
+    styles,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.board-shell\.motion-on \.group-star-bearcat__drops i[\s\S]*animation:\s*bearcatStarFeed[^;]*!important/,
+  );
+  assert.match(
+    styles,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.board-shell\.motion-on \.group-star-bearcat\.is-feeding \.group-star-bearcat__frame--open[\s\S]*animation:\s*bearyJawChomp[^;]*!important/,
+  );
+});
+
+test("persisted teacher-avatar choices render everywhere with an animal fallback", async () => {
+  const [catalog, avatar, board, teacher] = await Promise.all([
+    readFile(new URL("../app/classroom-avatars.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/ClassroomAvatar.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(catalog, /export const CLASSROOM_AVATAR_OPTIONS = \[/);
+  assert.match(avatar, /import Image from "next\/image"/);
+  for (let avatarNumber = 1; avatarNumber <= 6; avatarNumber += 1) {
+    assert.match(
+      catalog,
+      new RegExp(`key: "teacher-${avatarNumber}"[\\s\\S]*?src: "/teacher-avatar-${avatarNumber}\\.png"`),
+    );
+  }
+  assert.equal(
+    [...catalog.matchAll(/src:\s*"\/teacher-avatar-\d+\.png"/g)].length,
+    6,
+    "the initial portrait library should expose all six generated teachers",
+  );
+  assert.match(avatar, /classroomAvatarOption\(avatarKey\)/);
+  assert.match(avatar, /<Image[\s\S]*src=\{teacherAvatar\.src\}/);
+  assert.match(avatar, /<span className="classroom-avatar__emoji">\{mascot\}<\/span>/);
+
+  const publicAvatarUses = [...board.matchAll(/<ClassroomAvatar\s+avatarKey=\{classroom\.avatarKey\}\s+mascot=\{classroom\.mascot\}\s*\/>/g)];
+  assert.equal(publicAvatarUses.length, 2, "Today and Journey boards should both render teacher avatars");
+  assert.match(
+    teacher,
+    /teacher-class-card__mascot[\s\S]*<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/,
+  );
+  assert.match(
+    teacher,
+    /activity-list__mascot[\s\S]*<ClassroomAvatar avatarKey=\{item\.avatarKey\} mascot=\{item\.mascot\} \/>/,
+  );
+});
+
+test("teacher portal can rename classrooms and reassign or swap avatar pictures", async () => {
+  const [teacher, styles, liveBridge] = await Promise.all([
+    readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/lunch-stars-live.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(teacher, /function ClassroomEditorRow\(/);
+  assert.match(teacher, /CLASSROOM_AVATAR_OPTIONS\.map\(\(option\) =>/);
+  assert.match(teacher, /<fieldset className="class-avatar-picker">/);
+  assert.match(teacher, /<legend>Classroom avatar<\/legend>/);
+  assert.match(teacher, /type="radio"/);
+  assert.match(teacher, /<ClassroomAvatar avatarKey=\{null\} mascot=\{classroom\.mascot\} \/>/);
+  assert.match(teacher, /<small>Animal friend<\/small>/);
+  assert.match(teacher, /item\.avatarKey === option\.key/);
+  assert.match(teacher, /choosing it swaps their pictures/);
+  assert.match(teacher, /<small>\{owner \? `With \$\{owner\.name\}` : option\.label\}<\/small>/);
+  assert.match(
+    teacher,
+    /fetch\(`\/api\/classes\/\$\{classroom\.id\}`,[\s\S]*method: "PATCH"[\s\S]*JSON\.stringify\(\{ name: normalized, avatarKey \}\)/,
+  );
+  assert.match(teacher, /result\.updatedClassIds \?\? \[classroom\.id\]/);
+  assert.match(teacher, /announceLunchStarsChange\([\s\S]*"class-updated"/);
+  assert.match(teacher, /Saved — classroom pictures swapped\./);
+  assert.match(teacher, /Picking a portrait that is already in use swaps the two classroom pictures\./);
+  assert.match(liveBridge, /"class-updated"/);
+
+  assert.match(
+    styles,
+    /\.class-avatar-picker > div\s*\{[\s\S]*grid-template-columns:\s*repeat\(7, minmax\(82px, 1fr\)\)/,
+  );
+  assert.match(
+    styles,
+    /@media \(max-width: 760px\)[\s\S]*\.class-avatar-picker > div\s*\{[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(78px, 1fr\)\)/,
+  );
+});
+
+test("teacher portal explains automatic rollover and safely confirms a manual reset", async () => {
+  const [teacher, liveBridge, styles] = await Promise.all([
+    readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/lunch-stars-live.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(teacher, /window\.setInterval\(refreshWhenVisible, 15_000\)/);
+  assert.match(teacher, /document\.visibilityState === "visible"/);
+  assert.match(teacher, /Automatic at midnight Central/);
+  assert.match(teacher, /Today automatically starts at zero at midnight Central Time\./);
+  assert.match(teacher, /Week and month history stays available\./);
+  assert.match(teacher, /const \[isConfirmingReset, setIsConfirmingReset\] = useState\(false\)/);
+  assert.match(teacher, /className="today-reset__confirm"[\s\S]*aria-label="Confirm today’s star reset"/);
+  assert.match(teacher, /onClick=\{\(\) => setIsConfirmingReset\(true\)\}/);
+  assert.match(teacher, /Keep stars[\s\S]*<\/button>/);
+  assert.match(teacher, /const resetCancelButton = useRef<HTMLButtonElement \| null>\(null\)/);
+  assert.match(teacher, /if \(isConfirmingReset\) resetCancelButton\.current\?\.focus\(\)/);
+  assert.match(
+    teacher,
+    /onClick=\{\(\) => setIsConfirmingReset\(false\)\}[\s\S]*ref=\{resetCancelButton\}[\s\S]*Keep stars/,
+  );
+  assert.match(
+    teacher,
+    /fetch\("\/api\/points\/reset-today", \{[\s\S]*method: "POST"[\s\S]*JSON\.stringify\(\{ expectedTotal \}\)/,
+  );
+  assert.match(teacher, /setSelectedIds\(new Set\(\)\)/);
+  assert.match(teacher, /setCelebration\(\[\]\)/);
+  assert.match(teacher, /setLastAwardBatchId\(null\)/);
+  assert.match(teacher, /announceLunchStarsChange\("points-reset"\)/);
+  assert.match(teacher, /announceLunchStarsChange\("points-reset"\)[\s\S]*await loadDashboard\(\)/);
+  assert.match(liveBridge, /"points-reset"/);
+  assert.match(styles, /\.today-reset\s*\{/);
+  assert.match(styles, /\.today-reset__confirm\s*\{/);
 });
 
 test("teacher classroom setup is capped, picture-based, and announces live additions", async () => {

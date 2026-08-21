@@ -37,7 +37,7 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       title: "Lunch Stars",
       description,
-      images: [{ url: new URL("/og.png", metadataBase), width: 1731, height: 909, alt: "Lunch Stars — Kind choices shine" }],
+      images: [{ url: new URL("/og.png", metadataBase), width: 1717, height: 916, alt: "Lunch Stars — Kind choices shine" }],
     },
     twitter: {
       card: "summary_large_image",
@@ -49,7 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#fff8e8",
+  themeColor: "#fffafa",
   colorScheme: "light",
 };
 

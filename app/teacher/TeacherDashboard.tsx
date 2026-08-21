@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ActivityItem,
@@ -8,7 +9,25 @@ import {
   type LunchClass,
 } from "../lunch-stars-types";
 import { announceLunchStarsChange } from "../lunch-stars-live";
-import { CLASSROOM_VISUAL_PRESETS, MAX_CLASSROOMS } from "../classroom-visuals";
+import {
+  CLASSROOM_VISUAL_PRESETS,
+  MAX_CLASSROOMS,
+  classroomAccentColor,
+} from "../classroom-visuals";
+import { CLASSROOM_AVATAR_OPTIONS } from "../classroom-avatars";
+import { ClassroomAvatar } from "../ClassroomAvatar";
+import {
+  BEARY_THRESHOLD_KEYS,
+  DEFAULT_BEARY_THRESHOLDS,
+  type BearyThresholds,
+} from "../beary-thresholds";
+import {
+  BEARY_STAGE_LABELS,
+  bearyStageProgress,
+  normalizeBearyThresholds,
+  validBearyThresholds,
+  type BearyStage,
+} from "../beary-stages";
 
 type AuthState = "checking" | "signed-out" | "signed-in";
 
@@ -106,14 +125,14 @@ function TeacherClassCard({
   return (
     <button
       className={`teacher-class-card${selected ? " is-selected" : ""}${justAwarded ? " just-awarded" : ""}`}
-      style={{ "--class-color": classroom.color } as React.CSSProperties}
+      style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
       type="button"
       aria-pressed={selected}
       aria-label={`${selected ? "Remove" : "Choose"} ${classroom.name}, currently ${classroom.today} stars today`}
       onClick={onToggle}
     >
       <span className={`teacher-class-card__mascot shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-        {classroom.mascot}
+        <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
       </span>
       <span className="teacher-class-card__name">{classroom.name}</span>
       <span className="teacher-class-card__score">
@@ -127,60 +146,138 @@ function TeacherClassCard({
   );
 }
 
-function RenameClassRow({
+function ClassroomEditorRow({
   classroom,
+  classes,
   onSaved,
+  onSignedOut,
 }: {
   classroom: LunchClass;
+  classes: LunchClass[];
   onSaved: () => Promise<void>;
+  onSignedOut: () => void;
 }) {
   const [name, setName] = useState(classroom.name);
+  const [avatarKey, setAvatarKey] = useState<string | null>(classroom.avatarKey ?? null);
   const [status, setStatus] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
+  const normalized = name.trim().replace(/\s+/g, " ");
+  const hasChanges = Boolean(normalized) && (
+    normalized !== classroom.name || avatarKey !== (classroom.avatarKey ?? null)
+  );
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalized = name.trim().replace(/\s+/g, " ");
-    if (!normalized || normalized === classroom.name || isSaving) return;
+    if (!hasChanges || isSaving) return;
     setIsSaving(true);
     setStatus("");
     try {
       const response = await fetch(`/api/classes/${classroom.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: normalized }),
+        body: JSON.stringify({ name: normalized, avatarKey }),
       });
-      if (!response.ok) {
-        setStatus(await getErrorMessage(response, "Could not save that name."));
+      if (response.status === 401) {
+        onSignedOut();
         return;
       }
-      announceLunchStarsChange("class-renamed", [classroom.id]);
+      if (!response.ok) {
+        setStatus(await getErrorMessage(response, "Could not save that classroom."));
+        return;
+      }
+      const result = (await response.json()) as {
+        swappedWithId?: number | null;
+        updatedClassIds?: number[];
+      };
+      announceLunchStarsChange(
+        "class-updated",
+        result.updatedClassIds ?? [classroom.id],
+      );
       await onSaved();
-      setStatus("Saved");
+      setStatus(result.swappedWithId ? "Saved — classroom pictures swapped." : "Saved");
       window.setTimeout(() => setStatus(""), 1800);
     } catch {
-      setStatus("Could not save that name.");
+      setStatus("Could not save that classroom.");
     } finally {
       setIsSaving(false);
     }
   }
 
   return (
-    <form className="rename-row" onSubmit={save}>
-      <span style={{ "--class-color": classroom.color } as React.CSSProperties} aria-hidden="true">
-        {classroom.mascot}
-      </span>
-      <label htmlFor={`class-name-${classroom.id}`}>Classroom label</label>
-      <input
-        id={`class-name-${classroom.id}`}
-        value={name}
-        maxLength={40}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <button type="submit" disabled={isSaving || !name.trim() || name.trim() === classroom.name}>
-        {isSaving ? "Saving…" : "Save"}
-      </button>
-      <small role="status">{status}</small>
+    <form
+      className="classroom-editor"
+      style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
+      onSubmit={save}
+    >
+      <div className={`classroom-editor__preview shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
+        <ClassroomAvatar avatarKey={avatarKey} mascot={classroom.mascot} />
+      </div>
+      <label className="classroom-editor__name" htmlFor={`class-name-${classroom.id}`}>
+        Classroom label
+        <input
+          id={`class-name-${classroom.id}`}
+          value={name}
+          maxLength={40}
+          onChange={(event) => {
+            setName(event.target.value);
+            setStatus("");
+          }}
+        />
+      </label>
+      <fieldset className="class-avatar-picker">
+        <legend>Classroom avatar</legend>
+        <div>
+          <label className={avatarKey === null ? "is-selected" : ""}>
+            <input
+              type="radio"
+              name={`class-avatar-${classroom.id}`}
+              checked={avatarKey === null}
+              onChange={() => {
+                setAvatarKey(null);
+                setStatus("");
+              }}
+            />
+            <span className="class-avatar-picker__picture" aria-hidden="true">
+              <ClassroomAvatar avatarKey={null} mascot={classroom.mascot} />
+            </span>
+            <small>Animal friend</small>
+          </label>
+          {CLASSROOM_AVATAR_OPTIONS.map((option) => {
+            const owner = classes.find(
+              (item) => item.id !== classroom.id && item.avatarKey === option.key,
+            );
+            return (
+              <label
+                className={avatarKey === option.key ? "is-selected" : ""}
+                key={option.key}
+              >
+                <input
+                  type="radio"
+                  name={`class-avatar-${classroom.id}`}
+                  value={option.key}
+                  checked={avatarKey === option.key}
+                  aria-label={`${option.label}${owner ? `, currently with ${owner.name}; choosing it swaps their pictures` : ""}`}
+                  onChange={() => {
+                    setAvatarKey(option.key);
+                    setStatus("");
+                  }}
+                />
+                <span className="class-avatar-picker__picture" aria-hidden="true">
+                  <ClassroomAvatar avatarKey={option.key} mascot={classroom.mascot} />
+                </span>
+                <small>{owner ? `With ${owner.name}` : option.label}</small>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div className="classroom-editor__actions">
+        <small role="status">{status}</small>
+        <button type="submit" disabled={isSaving || !hasChanges}>
+          {isSaving ? "Saving…" : "Save classroom"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -252,7 +349,7 @@ function AddClassroomForm({
         <span aria-hidden="true">🎉</span>
         <div>
           <strong>All {MAX_CLASSROOMS} classroom friends are ready.</strong>
-          <small>You can still change their labels below.</small>
+          <small>You can still change their labels and pictures below.</small>
         </div>
       </div>
     );
@@ -326,18 +423,234 @@ function AddClassroomForm({
   );
 }
 
+const bearyStageSettings: Array<{
+  stage: Exclude<BearyStage, "baby">;
+  key: keyof BearyThresholds;
+  shortLabel: string;
+}> = [
+  { stage: "toddler", key: "toddler", shortLabel: "Toddler" },
+  { stage: "kid", key: "kid", shortLabel: "Kid" },
+  { stage: "teen", key: "teen", shortLabel: "Cool teen" },
+  { stage: "adult", key: "adult", shortLabel: "Office adult" },
+  { stage: "swole", key: "swole", shortLabel: "Swole" },
+];
+
+function BearyStageSettings({
+  thresholds,
+  todayTotal,
+  onSaved,
+  onSignedOut,
+}: {
+  thresholds: BearyThresholds;
+  todayTotal: number;
+  onSaved: () => Promise<void>;
+  onSignedOut: () => void;
+}) {
+  const [draft, setDraft] = useState<Record<keyof BearyThresholds, string>>({
+    toddler: String(thresholds.toddler),
+    kid: String(thresholds.kid),
+    teen: String(thresholds.teen),
+    adult: String(thresholds.adult),
+    swole: String(thresholds.swole),
+  });
+  const [status, setStatus] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  const parsedDraft = {
+    toddler: Number(draft.toddler),
+    kid: Number(draft.kid),
+    teen: Number(draft.teen),
+    adult: Number(draft.adult),
+    swole: Number(draft.swole),
+  };
+  const allFilled = BEARY_THRESHOLD_KEYS.every((key) => draft[key].trim().length > 0);
+  const allWholePositive = allFilled && BEARY_THRESHOLD_KEYS.every(
+    (key) => Number.isSafeInteger(parsedDraft[key]) && parsedDraft[key] >= 1 && parsedDraft[key] <= 999,
+  );
+  const thresholdError = !allFilled
+    ? "Give every stage a star goal."
+    : !allWholePositive
+      ? "Use whole numbers from 1 to 999."
+      : !validBearyThresholds(parsedDraft)
+        ? "Each stage needs more stars than the stage before it."
+        : "";
+  const previewThresholds = thresholdError ? thresholds : parsedDraft;
+  const preview = bearyStageProgress(todayTotal, previewThresholds);
+  const draftMatchesSaved = BEARY_THRESHOLD_KEYS.every(
+    (key) => draft[key] === String(thresholds[key]),
+  );
+  const hasChanges = !thresholdError && !draftMatchesSaved;
+
+  function resetDraft() {
+    setDraft({
+      toddler: String(thresholds.toddler),
+      kid: String(thresholds.kid),
+      teen: String(thresholds.teen),
+      adult: String(thresholds.adult),
+      swole: String(thresholds.swole),
+    });
+    setStatus("");
+    setSaveError("");
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (thresholdError || !hasChanges || isSaving) return;
+    setIsSaving(true);
+    setStatus("");
+    setSaveError("");
+    try {
+      const response = await fetch("/api/settings/beary", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(parsedDraft),
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setSaveError(await getErrorMessage(response, "Beary’s stage goals could not be saved."));
+        return;
+      }
+      const result = (await response.json()) as { bearyThresholds?: unknown };
+      const savedThresholds = normalizeBearyThresholds(result.bearyThresholds ?? parsedDraft);
+      setDraft({
+        toddler: String(savedThresholds.toddler),
+        kid: String(savedThresholds.kid),
+        teen: String(savedThresholds.teen),
+        adult: String(savedThresholds.adult),
+        swole: String(savedThresholds.swole),
+      });
+      setStatus("Saved! Beary’s new growing goals are ready.");
+      announceLunchStarsChange("beary-settings-updated");
+      await onSaved();
+    } catch {
+      setSaveError("Beary’s stage goals could not be saved. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <details
+      className="beary-settings"
+      onToggle={(event) => {
+        if (event.currentTarget.open) resetDraft();
+      }}
+    >
+      <summary>
+        <span aria-hidden="true">🐾</span>
+        Beary’s stages
+        <small>Baby → Toddler → Kid → Cool teen → Office adult → Swole</small>
+      </summary>
+      <form className="beary-settings__content" onSubmit={save}>
+        <div className="beary-settings__heading">
+          <div>
+            <strong>Choose when Beary grows up</strong>
+            <p>Enter the total stars Beary needs to reach each new stage.</p>
+          </div>
+          <div className="beary-settings__now" aria-live="polite">
+            <Image
+              src={`/beary-${preview.stage}-closed.png`}
+              width={120}
+              height={132}
+              alt=""
+              unoptimized
+            />
+            <span>
+              <small>With {todayTotal} ★ today</small>
+              <strong>{BEARY_STAGE_LABELS[preview.stage]}</strong>
+              {preview.nextStage ? (
+                <small>{preview.starsToNext} ★ until {BEARY_STAGE_LABELS[preview.nextStage]}</small>
+              ) : (
+                <small>Biggest stage reached!</small>
+              )}
+            </span>
+          </div>
+        </div>
+
+        <div className="beary-stage-grid">
+          <div className={`beary-stage-card${preview.stage === "baby" ? " is-current" : ""}`}>
+            <Image src="/beary-baby-closed.png" width={150} height={164} alt="" unoptimized />
+            <strong>Baby</strong>
+            <small>Starts at 0 ★</small>
+          </div>
+          {bearyStageSettings.map((item) => (
+            <label
+              className={`beary-stage-card${preview.stage === item.stage ? " is-current" : ""}`}
+              key={item.key}
+            >
+              <Image
+                src={`/beary-${item.stage}-closed.png`}
+                width={150}
+                height={164}
+                alt=""
+                unoptimized
+              />
+              <strong>{item.shortLabel}</strong>
+              <span>
+                <input
+                  id={`beary-goal-${item.key}`}
+                  name={item.key}
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="999"
+                  step="1"
+                  value={draft[item.key]}
+                  aria-label={`Stars needed for ${BEARY_STAGE_LABELS[item.stage]}`}
+                  aria-invalid={Boolean(thresholdError)}
+                  aria-describedby={thresholdError ? "beary-threshold-error" : undefined}
+                  onChange={(event) => {
+                    setDraft((current) => ({ ...current, [item.key]: event.target.value }));
+                    setStatus("");
+                    setSaveError("");
+                  }}
+                />
+                <b aria-hidden="true">★</b>
+              </span>
+            </label>
+          ))}
+        </div>
+
+        <div className="beary-settings__actions">
+          <div aria-live="polite">
+            {thresholdError ? <p className="form-error" id="beary-threshold-error">{thresholdError}</p> : null}
+            {saveError ? <p className="form-error" role="alert">{saveError}</p> : null}
+            {status ? <p className="form-success" role="status">{status}</p> : null}
+          </div>
+          <button className="quiet-button" type="button" onClick={resetDraft} disabled={draftMatchesSaved || isSaving}>
+            Put back saved goals
+          </button>
+          <button className="beary-settings__save" type="submit" disabled={!hasChanges || isSaving || Boolean(thresholdError)}>
+            {isSaving ? "Saving…" : "Save Beary’s stages"}
+          </button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
 function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [classes, setClasses] = useState<LunchClass[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [bearyThresholds, setBearyThresholds] = useState<BearyThresholds>({
+    ...DEFAULT_BEARY_THRESHOLDS,
+  });
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isAwarding, setIsAwarding] = useState(false);
   const [isUndoing, setIsUndoing] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [lastAwardBatchId, setLastAwardBatchId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [celebration, setCelebration] = useState<LunchClass[]>([]);
   const celebrationTimer = useRef<number | null>(null);
+  const resetCancelButton = useRef<HTMLButtonElement | null>(null);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -355,6 +668,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       const leaderboard = (await leaderboardResponse.json()) as LeaderboardPayload;
       const activityPayload = (await activityResponse.json()) as { items?: ActivityItem[] };
       setClasses(leaderboard.classes ?? []);
+      setBearyThresholds(normalizeBearyThresholds(leaderboard.bearyThresholds));
       setActivity(activityPayload.items ?? []);
       setError("");
     } catch {
@@ -368,11 +682,32 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     queueMicrotask(() => void loadDashboard());
   }, [loadDashboard]);
 
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadDashboard();
+    };
+    const interval = window.setInterval(refreshWhenVisible, 15_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [loadDashboard]);
+
   useEffect(
     () => () => {
       if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
     },
     [],
+  );
+
+  useEffect(() => {
+    if (isConfirmingReset) resetCancelButton.current?.focus();
+  }, [isConfirmingReset]);
+
+  const todayTotal = useMemo(
+    () => classes.reduce((sum, classroom) => sum + classroom.today, 0),
+    [classes],
   );
 
   const selectedClasses = useMemo(
@@ -465,6 +800,48 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     }
   }
 
+  async function resetTodayStars() {
+    if (isResetting || todayTotal === 0) return;
+    const expectedTotal = todayTotal;
+    setIsResetting(true);
+    setError("");
+    try {
+      const response = await fetch("/api/points/reset-today", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedTotal }),
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setError(await getErrorMessage(response, "Today’s stars could not be reset."));
+        setIsConfirmingReset(false);
+        await loadDashboard();
+        return;
+      }
+      const result = (await response.json()) as { resetCount?: number };
+      if (celebrationTimer.current !== null) {
+        window.clearTimeout(celebrationTimer.current);
+        celebrationTimer.current = null;
+      }
+      setSelectedIds(new Set());
+      setCelebration([]);
+      setLastAwardBatchId(null);
+      setIsConfirmingReset(false);
+      setMessage(
+        `${result.resetCount ?? expectedTotal} ${expectedTotal === 1 ? "star was" : "stars were"} reset for today.`,
+      );
+      announceLunchStarsChange("points-reset");
+      await loadDashboard();
+    } catch {
+      setError("Today’s stars could not be reset. Please try again.");
+    } finally {
+      setIsResetting(false);
+    }
+  }
+
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     onSignedOut();
@@ -492,9 +869,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             <h1>Who earned a star?</h1>
             <p>Tap one or more classroom friends, then send one star to each.</p>
           </div>
-          <div className="today-mini-total" aria-label={`${classes.reduce((sum, classroom) => sum + classroom.today, 0)} total stars today`}>
+          <div className="today-mini-total" aria-label={`${todayTotal} total stars today`}>
             <span aria-hidden="true">⭐</span>
-            <strong>{classes.reduce((sum, classroom) => sum + classroom.today, 0)}</strong>
+            <strong>{todayTotal}</strong>
             <small>together today</small>
           </div>
         </section>
@@ -593,7 +970,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             <ol className="activity-list">
               {activity.slice(0, 8).map((item) => (
                 <li key={item.id}>
-                  <span className="activity-list__mascot" aria-hidden="true">{item.mascot}</span>
+                  <span className="activity-list__mascot" aria-hidden="true">
+                    <ClassroomAvatar avatarKey={item.avatarKey} mascot={item.mascot} />
+                  </span>
                   <span><strong>{item.className}</strong><small>earned a lunchtime star</small></span>
                   <time dateTime={item.createdAt}>{formatTime(item.createdAt)}</time>
                 </li>
@@ -610,12 +989,74 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           </summary>
           <div className="classroom-settings__content">
             <AddClassroomForm classes={classes} onAdded={loadDashboard} onSignedOut={onSignedOut} />
-            <p>Change labels below whenever a classroom name changes.</p>
-            <div className="rename-list">
+            <p>Change a label or choose a picture. Picking a portrait that is already in use swaps the two classroom pictures.</p>
+            <div className="classroom-editor-list">
               {classes.map((classroom) => (
-                <RenameClassRow classroom={classroom} onSaved={loadDashboard} key={classroom.id} />
+                <ClassroomEditorRow
+                  classroom={classroom}
+                  classes={classes}
+                  onSaved={loadDashboard}
+                  onSignedOut={onSignedOut}
+                  key={`${classroom.id}-${classroom.name}-${classroom.avatarKey ?? "animal"}`}
+                />
               ))}
             </div>
+          </div>
+        </details>
+
+        <BearyStageSettings
+          thresholds={bearyThresholds}
+          todayTotal={todayTotal}
+          onSaved={loadDashboard}
+          onSignedOut={onSignedOut}
+        />
+
+        <details className="today-reset">
+          <summary>
+            <span aria-hidden="true">🌙</span>
+            Today’s stars
+            <small>Automatic at midnight Central</small>
+          </summary>
+          <div className="today-reset__content">
+            <div>
+              <strong>No daily reset is normally needed.</strong>
+              <p>Today automatically starts at zero at midnight Central Time. Week and month history stays available.</p>
+            </div>
+            {isConfirmingReset ? (
+              <div className="today-reset__confirm" role="group" aria-label="Confirm today’s star reset">
+                <strong>Reset all {todayTotal} {todayTotal === 1 ? "star" : "stars"} now?</strong>
+                <p>This also removes today’s stars from the week and month totals. This cannot be undone here.</p>
+                <div>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    onClick={resetTodayStars}
+                    disabled={isResetting}
+                  >
+                    {isResetting ? "Resetting…" : `Yes, reset ${todayTotal}`}
+                  </button>
+                  <button
+                    className="quiet-button"
+                    type="button"
+                    onClick={() => setIsConfirmingReset(false)}
+                    ref={resetCancelButton}
+                  >
+                    Keep stars
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                className="reset-today-button"
+                type="button"
+                onClick={() => setIsConfirmingReset(true)}
+                disabled={todayTotal === 0}
+              >
+                {todayTotal === 0
+                  ? "Today is already at zero"
+                  : `Reset today’s ${todayTotal} ${todayTotal === 1 ? "star" : "stars"}`}
+              </button>
+            )}
           </div>
         </details>
       </main>

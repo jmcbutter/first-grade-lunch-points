@@ -4,7 +4,8 @@ import {
   createClass,
   normalizedClassMascot,
   normalizedClassName,
-  renameClass,
+  normalizedClassUpdate,
+  updateClass,
   validClassId,
 } from "@/lib/server/lunch-stars";
 
@@ -25,9 +26,10 @@ export async function PATCH(request: Request) {
     await requireTeacher(request);
     const body = await readJsonObject(request);
     const id = validClassId(body.id);
-    const name = normalizedClassName(body.name);
-    return jsonResponse(await renameClass(id, name));
+    return jsonResponse(
+      await updateClass(id, normalizedClassUpdate(body, true)),
+    );
   } catch (error) {
-    return routeError(error, "rename class");
+    return routeError(error, "update class");
   }
 }

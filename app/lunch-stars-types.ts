@@ -1,3 +1,7 @@
+import type { BearyThresholds } from "./beary-thresholds";
+
+export type { BearyThresholds } from "./beary-thresholds";
+
 export type DailyPoints = {
   date: string;
   label: string;
@@ -13,6 +17,7 @@ export type LunchClass = {
   id: number;
   name: string;
   mascot: string;
+  avatarKey?: string | null;
   color: string;
   shape?: string;
   today: number;
@@ -26,25 +31,28 @@ export type LeaderboardPayload = {
   classes: LunchClass[];
   updatedAt: string;
   schoolTotalToday: number;
+  bearyThresholds: BearyThresholds;
 };
 
 export type ActivityItem = {
   id: number;
   batchId: string;
+  classId: number;
   className: string;
   mascot: string;
+  avatarKey?: string | null;
   createdAt: string;
 };
 
 export type Timeframe = "today" | "week" | "month";
 
 const classroomFriends = [
-  { name: "Sunny Bunnies", mascot: "🐰", color: "#ff7fa3", shape: "heart" },
-  { name: "Fantastic Foxes", mascot: "🦊", color: "#ff914d", shape: "star" },
-  { name: "Happy Frogs", mascot: "🐸", color: "#62c96b", shape: "circle" },
-  { name: "Brave Bears", mascot: "🐻", color: "#a97a5b", shape: "diamond" },
-  { name: "Wise Owls", mascot: "🦉", color: "#8b78d7", shape: "flower" },
-  { name: "Cool Cats", mascot: "🐱", color: "#54a8e8", shape: "cloud" },
+  { name: "Sunny Bunnies", mascot: "🐰", avatarKey: "teacher-1", color: "#f2a7ae", shape: "heart" },
+  { name: "Fantastic Foxes", mascot: "🦊", avatarKey: "teacher-2", color: "#d8b34e", shape: "star" },
+  { name: "Happy Frogs", mascot: "🐸", avatarKey: "teacher-3", color: "#c9cbd0", shape: "circle" },
+  { name: "Brave Bears", mascot: "🐻", avatarKey: "teacher-4", color: "#e58e99", shape: "diamond" },
+  { name: "Wise Owls", mascot: "🦉", avatarKey: "teacher-5", color: "#e5c96f", shape: "flower" },
+  { name: "Cool Cats", mascot: "🐱", avatarKey: "teacher-6", color: "#aeb1b8", shape: "cloud" },
 ] as const;
 
 export const fallbackClasses: LunchClass[] = classroomFriends.map((classroom, index) => ({

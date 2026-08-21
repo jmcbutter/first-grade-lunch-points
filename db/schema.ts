@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   sqliteTable,
@@ -13,6 +14,7 @@ export const classes = sqliteTable(
     id: integer("id").primaryKey(),
     name: text("name").notNull(),
     mascot: text("mascot").notNull(),
+    avatarKey: text("avatar_key"),
     color: text("color").notNull(),
     shape: text("shape").notNull(),
     sortOrder: integer("sort_order").notNull(),
@@ -23,7 +25,42 @@ export const classes = sqliteTable(
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
   },
-  (table) => [uniqueIndex("classes_sort_order_idx").on(table.sortOrder)],
+  (table) => [
+    uniqueIndex("classes_sort_order_idx").on(table.sortOrder),
+    uniqueIndex("classes_avatar_key_idx")
+      .on(table.avatarKey)
+      .where(sql`${table.avatarKey} is not null`),
+  ],
+);
+
+export const bearySettings = sqliteTable(
+  "beary_settings",
+  {
+    id: integer("id").primaryKey(),
+    toddler: integer("toddler").notNull().default(10),
+    kid: integer("kid").notNull().default(20),
+    teen: integer("teen_threshold").notNull().default(30),
+    adult: integer("adult").notNull().default(40),
+    swole: integer("swole").notNull().default(50),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    check("beary_settings_singleton_check", sql`${table.id} = 1`),
+    check(
+      "beary_settings_thresholds_check",
+      sql`${table.toddler} BETWEEN 1 AND 999
+          AND ${table.kid} BETWEEN 1 AND 999
+          AND ${table.teen} BETWEEN 1 AND 999
+          AND ${table.adult} BETWEEN 1 AND 999
+          AND ${table.swole} BETWEEN 1 AND 999
+          AND ${table.toddler} < ${table.kid}
+          AND ${table.kid} < ${table.teen}
+          AND ${table.teen} < ${table.adult}
+          AND ${table.adult} < ${table.swole}`,
+    ),
+  ],
 );
 
 export const pointBatches = sqliteTable(

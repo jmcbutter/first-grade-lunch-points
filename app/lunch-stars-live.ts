@@ -2,7 +2,7 @@ export const LUNCH_STARS_CHANNEL = "lunch-stars-live";
 export const LUNCH_STARS_STORAGE_KEY = "lunch-stars:last-change";
 
 export type LunchStarsChange = {
-  type: "points-awarded" | "points-undone" | "class-renamed" | "class-added";
+  type: "points-awarded" | "points-undone" | "points-reset" | "class-renamed" | "class-updated" | "class-added" | "beary-settings-updated";
   classIds?: number[];
   changedAt: number;
 };

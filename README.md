@@ -9,12 +9,15 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - Multi-class star awards and one-tap batch undo
 - Event history stored in Cloudflare D1
 - Chicago-time daily, weekly, and monthly totals
-- Protected classroom creation and name editing in the teacher corner
+- Protected classroom creation plus name and avatar reassignment in the teacher corner
+- A guarded “Reset today” control; normal daily totals roll over automatically at midnight Central Time
 - Full-screen child display that picks up phone awards in about 0–1.5 seconds while projected
 - A projector-first stage with tall mascot leaderboard lanes and compact child-facing controls
 - Vertical classroom lanes that glide sideways into their new order after an award
 - One large, countable star for every classroom point, dropping down its lane with a bounce and confetti celebration
-- A school-wide total bucket whose color fill rises as the group earns stars
+- Beary grows through six illustrated stages—Baby, Toddler, Kid, Cool Teen, Office Adult, and Swole—while eating and chomping the group’s stars
+- Protected teacher controls set the five strictly increasing star totals that unlock Beary’s next stage; the public board updates automatically
+- Six illustrated teacher avatars mapped to the original six classrooms, with animal-picture fallbacks for added rooms
 - Projector controls for full celebrations or a still, highlighted update
 - Keyboard support, screen-reader labels, visible focus, and reduced-motion support
 - Responsive layouts for a phone, tablet, projector, or cafeteria display
@@ -44,7 +47,11 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
-`classes` stores classroom labels and picture friends. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+`classes` stores classroom labels, picture friends, and the selected teacher-avatar key. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual reset marks today’s active batches as undone instead of deleting their records. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+
+## Adding another avatar
+
+The avatar picker is driven by one small catalog. Add a square transparent PNG to `public/`, then add its key, label, and path to `app/classroom-avatars.ts`. After the next deployment it appears automatically in every classroom picker; no database migration is needed. A portal-based image uploader is intentionally not included because hosted uploads would require a separate R2 image-storage and validation workflow.
 
 ## Free Cloudflare deployment
 
@@ -103,4 +110,4 @@ This project intentionally does not use ChatGPT Sites for publication because th
 - `drizzle/` — database migration
 - `wrangler.jsonc` — Cloudflare Worker and D1 configuration
 
-The teacher corner can add and rename up to twelve classrooms after deployment, so normal school setup does not require a code change.
+The teacher corner can add, rename, and reassign pictures for up to twelve classrooms after deployment, so normal school setup does not require a code change.

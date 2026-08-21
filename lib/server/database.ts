@@ -1,4 +1,6 @@
 import { CLASSROOM_VISUAL_PRESETS } from "@/app/classroom-visuals";
+import { INITIAL_AVATAR_KEYS_BY_CLASS_ID } from "@/app/classroom-avatars";
+import { DEFAULT_BEARY_THRESHOLDS } from "@/app/beary-thresholds";
 import { getD1 } from "@/db";
 
 export type SqlValue = string | number | null;
@@ -27,6 +29,7 @@ const CREATE_STATEMENTS = [
     id INTEGER PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
     mascot TEXT NOT NULL,
+    avatar_key TEXT,
     color TEXT NOT NULL,
     shape TEXT NOT NULL,
     sort_order INTEGER NOT NULL,
@@ -34,6 +37,27 @@ const CREATE_STATEMENTS = [
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS classes_sort_order_idx ON classes (sort_order)",
+  `CREATE TABLE IF NOT EXISTS beary_settings (
+    id INTEGER PRIMARY KEY NOT NULL,
+    toddler INTEGER NOT NULL DEFAULT 10,
+    kid INTEGER NOT NULL DEFAULT 20,
+    teen_threshold INTEGER NOT NULL DEFAULT 30,
+    adult INTEGER NOT NULL DEFAULT 40,
+    swole INTEGER NOT NULL DEFAULT 50,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CONSTRAINT beary_settings_singleton_check CHECK (id = 1),
+    CONSTRAINT beary_settings_thresholds_check CHECK (
+      toddler BETWEEN 1 AND 999
+      AND kid BETWEEN 1 AND 999
+      AND teen_threshold BETWEEN 1 AND 999
+      AND adult BETWEEN 1 AND 999
+      AND swole BETWEEN 1 AND 999
+      AND toddler < kid
+      AND kid < teen_threshold
+      AND teen_threshold < adult
+      AND adult < swole
+    )
+  )`,
   `CREATE TABLE IF NOT EXISTS point_batches (
     id TEXT PRIMARY KEY NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -62,36 +86,42 @@ export const SEED_CLASSES = [
     id: 1,
     name: "Sunny Bunnies",
     ...CLASSROOM_VISUAL_PRESETS[0],
+    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[1],
     sortOrder: 1,
   },
   {
     id: 2,
     name: "Fantastic Foxes",
     ...CLASSROOM_VISUAL_PRESETS[1],
+    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[2],
     sortOrder: 2,
   },
   {
     id: 3,
     name: "Happy Frogs",
     ...CLASSROOM_VISUAL_PRESETS[2],
+    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[3],
     sortOrder: 3,
   },
   {
     id: 4,
     name: "Brave Bears",
     ...CLASSROOM_VISUAL_PRESETS[3],
+    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[4],
     sortOrder: 4,
   },
   {
     id: 5,
     name: "Wise Owls",
     ...CLASSROOM_VISUAL_PRESETS[4],
+    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[5],
     sortOrder: 5,
   },
   {
     id: 6,
     name: "Cool Cats",
     ...CLASSROOM_VISUAL_PRESETS[5],
+    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[6],
     sortOrder: 6,
   },
 ] as const;
@@ -114,14 +144,104 @@ function boundStatement(
 async function initialize(db: DatabaseBinding) {
   const existing = await db
     .prepare(
-      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('classes', 'point_batches', 'point_events', 'login_attempts')",
+      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('classes', 'beary_settings', 'point_batches', 'point_events', 'login_attempts')",
     )
     .all<{ count: number }>();
   const tableCount = Number(existing.results?.[0]?.count ?? 0);
 
-  if (tableCount < 4) {
+  if (tableCount < 5) {
     await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
   }
+
+  const bearyColumns = await db
+    .prepare("PRAGMA table_info(beary_settings)")
+    .all<{ name: string }>();
+  const needsTeenThreshold = !(bearyColumns.results ?? []).some(
+    (column) => column.name === "teen_threshold",
+  );
+
+  if (needsTeenThreshold) {
+    await db
+      .prepare("ALTER TABLE beary_settings ADD COLUMN teen_threshold INTEGER")
+      .run();
+    await db
+      .prepare(
+        `UPDATE beary_settings
+         SET
+           toddler = CASE
+             WHEN toddler = 10 AND kid = 20 AND adult = 30 AND swole = 40 THEN 10
+             WHEN adult - kid >= 2 OR swole - adult >= 2 OR swole <= 998 THEN toddler
+             ELSE 10
+           END,
+           kid = CASE
+             WHEN toddler = 10 AND kid = 20 AND adult = 30 AND swole = 40 THEN 20
+             WHEN adult - kid >= 2 OR swole - adult >= 2 OR swole <= 998 THEN kid
+             ELSE 20
+           END,
+           teen_threshold = CASE
+             WHEN toddler = 10 AND kid = 20 AND adult = 30 AND swole = 40 THEN 30
+             WHEN adult - kid >= 2 THEN kid + CAST((adult - kid) / 2 AS INTEGER)
+             WHEN swole - adult >= 2 THEN adult
+             WHEN swole <= 998 THEN adult
+             ELSE 30
+           END,
+           adult = CASE
+             WHEN toddler = 10 AND kid = 20 AND adult = 30 AND swole = 40 THEN 40
+             WHEN adult - kid >= 2 THEN adult
+             WHEN swole - adult >= 2 THEN adult + CAST((swole - adult) / 2 AS INTEGER)
+             WHEN swole <= 998 THEN swole
+             ELSE 40
+           END,
+           swole = CASE
+             WHEN toddler = 10 AND kid = 20 AND adult = 30 AND swole = 40 THEN 50
+             WHEN adult - kid >= 2 OR swole - adult >= 2 THEN swole
+             WHEN swole <= 998 THEN swole + 1
+             ELSE 50
+           END,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = 1`,
+      )
+      .run();
+  }
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO beary_settings
+         (id, toddler, kid, teen_threshold, adult, swole)
+       VALUES (1, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      DEFAULT_BEARY_THRESHOLDS.toddler,
+      DEFAULT_BEARY_THRESHOLDS.kid,
+      DEFAULT_BEARY_THRESHOLDS.teen,
+      DEFAULT_BEARY_THRESHOLDS.adult,
+      DEFAULT_BEARY_THRESHOLDS.swole,
+    )
+    .run();
+
+  const classColumns = await db
+    .prepare("PRAGMA table_info(classes)")
+    .all<{ name: string }>();
+  const needsAvatarColumn = !(classColumns.results ?? []).some(
+    (column) => column.name === "avatar_key",
+  );
+
+  if (needsAvatarColumn) {
+    await db.prepare("ALTER TABLE classes ADD COLUMN avatar_key TEXT").run();
+    await db.batch(
+      Object.entries(INITIAL_AVATAR_KEYS_BY_CLASS_ID).map(([id, avatarKey]) =>
+        db
+          .prepare("UPDATE classes SET avatar_key = ? WHERE id = ? AND avatar_key IS NULL")
+          .bind(avatarKey, Number(id)),
+      ),
+    );
+  }
+
+  await db
+    .prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS classes_avatar_key_idx ON classes (avatar_key) WHERE avatar_key IS NOT NULL",
+    )
+    .run();
 
   const seeded = await db
     .prepare("SELECT COUNT(*) AS count FROM classes WHERE id BETWEEN 1 AND 6")
@@ -132,12 +252,13 @@ async function initialize(db: DatabaseBinding) {
       SEED_CLASSES.map((item) =>
         db
           .prepare(
-            "INSERT OR IGNORE INTO classes (id, name, mascot, color, shape, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO classes (id, name, mascot, avatar_key, color, shape, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
           )
           .bind(
             item.id,
             item.name,
             item.mascot,
+            item.avatarKey,
             item.color,
             item.shape,
             item.sortOrder,

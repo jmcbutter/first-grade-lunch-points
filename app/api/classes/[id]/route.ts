@@ -1,8 +1,8 @@
 import { jsonResponse, readJsonObject, routeError } from "@/lib/server/api";
 import { requireTeacher } from "@/lib/server/auth";
 import {
-  normalizedClassName,
-  renameClass,
+  normalizedClassUpdate,
+  updateClass,
   validClassId,
 } from "@/lib/server/lunch-stars";
 
@@ -16,9 +16,8 @@ export async function PATCH(request: Request, context: RouteContext) {
     const body = await readJsonObject(request);
     const params = await context.params;
     const id = validClassId(params.id);
-    const name = normalizedClassName(body.name);
-    return jsonResponse(await renameClass(id, name));
+    return jsonResponse(await updateClass(id, normalizedClassUpdate(body)));
   } catch (error) {
-    return routeError(error, "rename class");
+    return routeError(error, "update class");
   }
 }

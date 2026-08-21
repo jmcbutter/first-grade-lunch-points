@@ -12,8 +12,12 @@ import {
   LUNCH_STARS_CHANNEL,
   LUNCH_STARS_STORAGE_KEY,
 } from "./lunch-stars-live";
+import { ClassroomAvatar } from "./ClassroomAvatar";
 import { GroupStarBearcat } from "./GroupStarBearcat";
 import { STAR_TOWER_MIN_HEIGHT, StarTower } from "./StarTower";
+import { DEFAULT_BEARY_THRESHOLDS } from "./beary-thresholds";
+import { normalizeBearyThresholds } from "./beary-stages";
+import { classroomAccentColor } from "./classroom-visuals";
 
 const timeframeOptions: Array<{
   id: Timeframe;
@@ -60,6 +64,7 @@ function parseLeaderboard(value: unknown): LeaderboardPayload | null {
     schoolTotalToday:
       candidate.schoolTotalToday ??
       candidate.classes.reduce((sum, classroom) => sum + classroom.today, 0),
+    bearyThresholds: normalizeBearyThresholds(candidate.bearyThresholds),
   };
 }
 
@@ -114,7 +119,7 @@ function TodayBoard({
           <article
             className={`leaderboard-lane${isCelebrating ? " is-new-star" : ""}`}
             style={{
-              "--class-color": classroom.color,
+              "--class-color": classroomAccentColor(classroom.id),
               "--tower-min-height": `${STAR_TOWER_MIN_HEIGHT}px`,
             } as React.CSSProperties}
             role="listitem"
@@ -135,7 +140,7 @@ function TodayBoard({
             />
             <div className="leaderboard-lane__class">
               <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-                <span>{classroom.mascot}</span>
+                <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
               </div>
               <div className="leaderboard-lane__identity">
                 <h2 title={classroom.name}>{classroom.name}</h2>
@@ -173,13 +178,13 @@ function JourneyBoard({
         return (
           <article
             className={`journey-row${celebrationDeltas.has(classroom.id) ? " is-new-star" : ""}`}
-            style={{ "--class-color": classroom.color } as React.CSSProperties}
+            style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
             role="listitem"
             ref={(node) => registerRow(classroom.id, node)}
             key={classroom.id}
           >
             <div className={`journey-row__mascot shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-              {classroom.mascot}
+              <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
             </div>
             <div className="journey-row__identity">
               <h2>{classroom.name}</h2>
@@ -224,6 +229,7 @@ export function LunchStarsBoard() {
     classes: fallbackClasses,
     updatedAt: "",
     schoolTotalToday: fallbackClasses.reduce((sum, classroom) => sum + classroom.today, 0),
+    bearyThresholds: { ...DEFAULT_BEARY_THRESHOLDS },
   });
   const [connection, setConnection] = useState<"loading" | "live" | "demo">("loading");
   const [todayLabel, setTodayLabel] = useState(formattedToday);
@@ -289,11 +295,19 @@ export function LunchStarsBoard() {
           Math.max(...increased.map((item) => item.delta)),
           12,
         );
+        const bearcatSnackCount = Math.min(
+          increased.reduce((sum, item) => sum + item.delta, 0),
+          12,
+        );
+        const celebrationDuration = Math.max(
+          2000 + Math.max(0, longestLaneDrop - 1) * 160,
+          1450 + Math.max(0, bearcatSnackCount - 1) * 95,
+        );
         celebrationTimer.current = window.setTimeout(() => {
           captureRowPositions();
           setCelebration(null);
           celebrationTimer.current = null;
-        }, 2000 + Math.max(0, longestLaneDrop - 1) * 160);
+        }, celebrationDuration);
       }
     } catch {
       if (requestId === refreshSequence.current) setConnection("demo");
@@ -580,15 +594,19 @@ export function LunchStarsBoard() {
 
         <aside className="school-summary" aria-label="Whole group stars">
           <div className="school-summary__title">
-            <span aria-hidden="true">⭐</span>
+            <span className="school-summary__total" aria-label={`${payload.schoolTotalToday} stars today`}>
+              <strong>{payload.schoolTotalToday}</strong>
+              <span aria-hidden="true">★</span>
+              <small>stars today</small>
+            </span>
             <div>
-              <strong>Feed our bearcat!</strong>
-              <small>Watch our friend grow</small>
+              <strong>Feed Beary!</strong>
+              <small>Watch Beary grow</small>
             </div>
           </div>
           <GroupStarBearcat
             total={payload.schoolTotalToday}
-            classCount={payload.classes.length}
+            thresholds={payload.bearyThresholds}
             awardCount={groupAwardCount}
             celebrationKey={celebration?.nonce ?? 0}
           />
