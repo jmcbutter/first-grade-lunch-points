@@ -315,8 +315,8 @@ test("every stage has an in-bounds mouth target that rises with Beary's visible 
     Object.fromEntries(
       BEARY_STAGE_ORDER.map((stage) => [stage, BEARY_STAGE_VISUALS[stage].sceneOffsetX]),
     ),
-    { baby: 0, toddler: 0, kid: 0, teen: 0, adult: 0, swole: -24 },
-    "only Swole needs the measured leftward scene correction",
+    { baby: 0, toddler: 0, kid: 0, teen: 0, adult: 0, swole: 0 },
+    "every Beary stage should share the centered scene registration",
   );
 });
 
@@ -618,9 +618,14 @@ test("the Swole power-up and roaming action use a guarded full-screen portal", a
     /className=\{`swole-screen-scene swole-screen-scene--\$\{isSwoleArrival \? "arrival" : "action"\}/,
   );
   assert.match(bearcat, /data-swole-screen-mode=\{isSwoleArrival \? "arrival" : "action"\}/);
-  for (const child of ["backdrop", "rays", "shockwaves", "bolts", "title"]) {
+  for (const child of ["backdrop", "rays", "shockwaves", "bolts"]) {
     assert.match(bearcat, new RegExp(`swole-screen-scene__${child}`));
   }
+  assert.doesNotMatch(
+    bearcat,
+    /swole-screen-scene__title|Swole Beary unlocked!/i,
+    "Swole's arrival should stay purely visual without an unlock label",
+  );
   assert.match(bearcat, /className=\{`swole-screen-scene__figure swole-screen-scene__figure--\$\{mode\}`\}/);
   assert.match(bearcat, /createPortal\([\s\S]*document\.body/);
 
@@ -628,7 +633,11 @@ test("the Swole power-up and roaming action use a guarded full-screen portal", a
     styles,
     /\.swole-screen-scene\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*10000;[^}]*inset:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/,
   );
-  assert.match(styles, /\.swole-screen-scene__figure\s*\{[^}]*position:\s*absolute;/);
+  assert.match(
+    styles,
+    /\.swole-screen-scene__figure\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*10;/,
+    "the full-screen figure should remain above the z-index 8 flying-star layer",
+  );
   assert.match(
     styles,
     /\.group-star-bearcat\.is-swole-action \.group-star-bearcat__figure--shown\s*\{[^}]*visibility:\s*hidden;/,

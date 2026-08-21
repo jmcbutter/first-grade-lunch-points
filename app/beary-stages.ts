@@ -36,7 +36,7 @@ export const BEARY_STAGE_VISUALS: Record<BearyStage, {
   kid: { growthStart: 0.8, growthEnd: 0.9, frameScale: 0.9573, mouthOffsetX: -3.9, mouthDistanceFromBottom: 130.1, sceneOffsetX: 0 },
   teen: { growthStart: 0.94, growthEnd: 1.05, frameScale: 0.916, mouthOffsetX: -5.8, mouthDistanceFromBottom: 146.4, sceneOffsetX: 0 },
   adult: { growthStart: 1.09, growthEnd: 1.2, frameScale: 0.9393, mouthOffsetX: -4.3, mouthDistanceFromBottom: 154, sceneOffsetX: 0 },
-  swole: { growthStart: 1.5, growthEnd: 1.5, frameScale: 1.1319, mouthOffsetX: -0.2, mouthDistanceFromBottom: 172.8, sceneOffsetX: -24 },
+  swole: { growthStart: 1.5, growthEnd: 1.5, frameScale: 1.1319, mouthOffsetX: -0.2, mouthDistanceFromBottom: 172.8, sceneOffsetX: 0 },
 };
 
 // At the projectile catch keyframe Swole is airborne and leaned into the jump.

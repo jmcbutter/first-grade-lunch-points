@@ -37,7 +37,6 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
   assert.match(html, /Helping hands/i);
   assert.match(html, /Feed Beary!/i);
   assert.match(html, /Watch Beary grow/i);
-  assert.match(html, /Progress from Baby Beary to Toddler Beary/i);
   assert.match(html, /projector-stage/i);
   assert.match(html, /projector-stage__main/i);
   assert.match(html, /scoreboard-toolbar/i);
@@ -53,6 +52,11 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
   assert.match(html, /data-beary-stage="baby"/i);
   assert.match(html, /Baby Beary has eaten 0 stars today/i);
   assert.match(html, /school-summary__total[\s\S]*?<strong>0<\/strong>[\s\S]*?stars today/i);
+  assert.doesNotMatch(
+    html,
+    /Progress from Baby Beary|role="progressbar"|group-star-bearcat__(?:level|meter|track|fill|count)/i,
+    "the projector should keep stage names accessible without visibly rendering names or a progress meter",
+  );
   assert.match(html, /Sunny Bunnies/i);
   assert.match(html, /Teacher/i);
   assert.doesNotMatch(
@@ -242,10 +246,11 @@ test("vertical lane reordering supports a projector motion override and non-WAAP
   assert.match(styles, /\.board-shell\.motion-off \.leaderboard-lane\.is-new-star[\s\S]*outline:/);
 });
 
-test("the school total advances a bottom-anchored, growing and chomping Beary", async () => {
-  const [board, bearcat, styles] = await Promise.all([
+test("the school total advances a centered, topmost, growing and chomping Beary without labels or a meter", async () => {
+  const [board, bearcat, bearyStages, styles] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/beary-stages.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
 
@@ -277,7 +282,6 @@ test("the school total advances a bottom-anchored, growing and chomping Beary", 
   assert.match(bearcat, /const stageLabel = BEARY_STAGE_LABELS\[shownStage\]/);
   assert.match(bearcat, /const visual = BEARY_STAGE_VISUALS\[stage\]/);
   assert.match(bearcat, /visual\.growthStart \+ \(visual\.growthEnd - visual\.growthStart\) \* progress\.fillRatio/);
-  assert.match(bearcat, /--bearcat-fill/);
   assert.match(bearcat, /--bearcat-figure-growth/);
   assert.match(bearcat, /--bearcat-mouth-x/);
   assert.match(bearcat, /--bearcat-mouth-y/);
@@ -293,24 +297,67 @@ test("the school total advances a bottom-anchored, growing and chomping Beary", 
   assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-open\.png`\}/);
   assert.match(bearcat, /group-star-bearcat__frame--closed/);
   assert.match(bearcat, /group-star-bearcat__frame--open/);
-  assert.match(bearcat, /group-star-bearcat__level/);
-  assert.match(bearcat, /\{stageLabel\}/);
-  assert.match(bearcat, /\$\{progress\.starsToNext\} ★ to \$\{nextStageLabel\}/);
-  assert.match(bearcat, /role="progressbar"/);
-  assert.match(bearcat, /aria-valuemin=\{shownStage === "swole" \? 0 : progress\.start\}/);
-  assert.match(bearcat, /aria-valuenow=\{progressValue\}/);
-  assert.match(bearcat, /aria-valuemax=\{progress\.goal\}/);
-  assert.match(bearcat, /aria-valuetext=\{nextStageLabel \?/);
+  assert.doesNotMatch(
+    bearcat,
+    /group-star-bearcat__(?:level|meter|track|fill|count)|role="progressbar"|--bearcat-fill/,
+    "the public Beary should not render a stage label or star progress bar",
+  );
+  assert.doesNotMatch(
+    bearcat,
+    /swole-screen-scene__title|Swole Beary unlocked!/i,
+    "the full-screen Swole scene should not display an unlock title",
+  );
+  assert.doesNotMatch(
+    bearcat,
+    /className="beary-stage-fanfare"[\s\S]{0,650}<strong>/,
+    "stage fanfare may keep its art but must not print a Beary stage name",
+  );
 
   assert.match(
     styles,
-    /\.group-star-bearcat\s*\{[\s\S]*align-items:\s*end[\s\S]*margin-top:\s*auto/,
+    /\.group-star-bearcat\s*\{[^}]*grid-template:\s*"stage" 280px \/ minmax\(0, 1fr\);[^}]*width:\s*100%;[^}]*align-items:\s*end;[^}]*justify-items:\s*stretch;[^}]*margin-top:\s*auto;/,
+    "the mascot root should use one full-width centered stage at every viewport size",
   );
   assert.match(
     styles,
-    /\.group-star-bearcat__figure\s*\{[\s\S]*bottom:\s*0[\s\S]*scale\(var\(--bearcat-figure-growth\)\)[\s\S]*transform-origin:\s*50% 100%/,
+    /\.group-star-bearcat__stage\s*\{[^}]*width:\s*100%;[^}]*height:\s*280px;/,
   );
-  assert.match(styles, /\.group-star-bearcat__fill\s*\{[\s\S]*scaleY\(var\(--bearcat-fill\)\)/);
+  assert.match(
+    styles,
+    /\.group-star-bearcat__figure\s*\{[^}]*bottom:\s*0;[^}]*left:\s*calc\(50% \+ var\(--bearcat-figure-x, 0px\)\);[^}]*translateX\(-50%\) scale\(var\(--bearcat-figure-growth\)\)[^}]*transform-origin:\s*50% 100%/,
+    "Beary should stay bottom-anchored around the horizontal centerline",
+  );
+  const stageOffsets = [...bearyStages.matchAll(/sceneOffsetX:\s*(-?\d+(?:\.\d+)?)/g)];
+  assert.equal(stageOffsets.length, 6, "every Beary stage should declare its registration offset");
+  assert.ok(
+    stageOffsets.every(([, offset]) => Number(offset) === 0),
+    "every stage, including Swole, should remain centered",
+  );
+  assert.match(
+    styles,
+    /@media \(max-width: 520px\)\s*\{\s*\.group-star-bearcat\s*\{[^}]*justify-self:\s*center;/,
+    "the narrow layout should center the whole mascot frame",
+  );
+  assert.doesNotMatch(
+    styles,
+    /:fullscreen \.group-star-bearcat\s*\{/,
+    "full-screen mode must not reintroduce a narrower or offset mascot root",
+  );
+  assert.match(
+    styles,
+    /\.group-star-bearcat__mascot\s*\{[^}]*z-index:\s*20;/,
+    "the local mascot artwork should sit above its stars, sparkles, and fanfare",
+  );
+  assert.match(
+    styles,
+    /\.swole-screen-scene__figure\s*\{[^}]*z-index:\s*10;/,
+    "the full-screen Swole artwork should sit above the scene effects and flying stars",
+  );
+  assert.doesNotMatch(
+    styles,
+    /\.group-star-bearcat__(?:level|meter|track|fill|count)\b|\.swole-screen-scene__title\b|\.beary-stage-fanfare\s*>\s*strong\b/,
+    "removed public labels and meter controls should not leave dead presentation CSS",
+  );
   assert.match(styles, /\.group-star-bearcat__drops i\s*\{[\s\S]*animation:\s*bearcatStarFeed/);
   assert.match(styles, /\.group-star-bearcat\.is-feeding \.group-star-bearcat__figure--shown \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*bearcatNibble/);
   assert.match(

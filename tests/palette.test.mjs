@@ -236,7 +236,7 @@ test("browser chrome and celebration effects stay inside the palette", async () 
   const paletteStart = styles.indexOf("/* Mena palette:");
   const palette = styles.slice(paletteStart);
   const effectsStart = palette.indexOf(".star-tower__confetti i:nth-child(1),");
-  const effectsEnd = palette.indexOf(".group-star-bearcat__track", effectsStart);
+  const effectsEnd = palette.indexOf(".teacher-gate", effectsStart);
   assert.ok(effectsStart >= 0 && effectsEnd > effectsStart, "palette effect overrides should be grouped");
   const effects = palette.slice(effectsStart, effectsEnd);
 

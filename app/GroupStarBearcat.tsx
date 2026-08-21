@@ -235,10 +235,6 @@ export function GroupStarBearcat({
   const isSwoleArrival = presentation.phase === "fanfare" && incomingStage === "swole";
   const isSwoleAction = presentation.phase === "swole-action";
   const showSwoleScreen = motionEnabled && (isSwoleArrival || isSwoleAction);
-  const progressValue = shownStage === "swole"
-    ? thresholds.swole
-    : Math.min(progress.goal, Math.max(progress.start, visualTotal));
-
   useEffect(() => {
     if (spritePreloads.current.length > 0) return;
 
@@ -408,7 +404,6 @@ export function GroupStarBearcat({
       data-beary-token={presentation.phaseToken}
       data-beary-incoming-stage={incomingStage ?? undefined}
       style={{
-        "--bearcat-fill": progress.fillRatio,
         "--bearcat-mouth-x": `${mouthX}px`,
         "--bearcat-mouth-y": `${mouthY}px`,
         "--bearcat-scene-x": `${shownVisual.sceneOffsetX}px`,
@@ -461,13 +456,12 @@ export function GroupStarBearcat({
           </span>
         ) : null}
 
-        {presentation.phase === "fanfare" && incomingStageLabel && !isSwoleArrival ? (
+        {presentation.phase === "fanfare" && incomingStage && !isSwoleArrival ? (
           <span className="beary-stage-fanfare" key={`fanfare-${presentation.phaseToken}`}>
             <span className="beary-stage-fanfare__rays" />
             <span className="beary-stage-fanfare__bits">
               <i>★</i><i>◆</i><i>●</i><i>★</i><i>◆</i><i>●</i><i>★</i><i>◆</i>
             </span>
-            <strong>{isSwoleArrival ? "MAX POWER!" : incomingStageLabel}</strong>
           </span>
         ) : null}
 
@@ -492,9 +486,6 @@ export function GroupStarBearcat({
             layout={swoleLayout}
             onAnimationEnd={handleFigureAnimation}
           />
-          {isSwoleArrival ? (
-            <strong className="swole-screen-scene__title">Swole Beary unlocked!</strong>
-          ) : null}
           {isSwoleAction && swoleLayout.paths.length > 0 ? (
             <div className="swole-star-flight">
               {swoleLayout.paths.map((path) => (
@@ -520,36 +511,6 @@ export function GroupStarBearcat({
         </div>,
         document.body,
       ) : null}
-
-      <div className="group-star-bearcat__level" aria-hidden="true">
-        <strong>
-          {presentation.phase === "fanfare" && incomingStageLabel
-            ? `${stageLabel} → ${incomingStageLabel}`
-            : stageLabel}
-        </strong>
-        <small>
-          {presentation.phase === "feeding" && progress.starsToNext === 0
-            ? "Ready to grow!"
-            : nextStageLabel
-              ? `${progress.starsToNext} ★ to ${nextStageLabel}`
-              : "Biggest Beary!"}
-        </small>
-      </div>
-
-      <div className="group-star-bearcat__meter">
-        <div
-          className="group-star-bearcat__track"
-          role="progressbar"
-          aria-label={nextStageLabel ? `Progress from ${stageLabel} to ${nextStageLabel}` : `${stageLabel} is fully grown`}
-          aria-valuemin={shownStage === "swole" ? 0 : progress.start}
-          aria-valuenow={progressValue}
-          aria-valuemax={progress.goal}
-          aria-valuetext={nextStageLabel ? `${progress.starsToNext} stars until ${nextStageLabel}` : "Biggest stage reached"}
-        >
-          <span className="group-star-bearcat__fill" />
-          <i aria-hidden="true">⭐</i>
-        </div>
-      </div>
 
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {presentation.announcement}
