@@ -250,10 +250,13 @@ test("the school total advances a bottom-anchored, growing and chomping Beary", 
   ]);
 
   assert.match(board, /<GroupStarBearcat/);
-  assert.match(board, /<GroupStarBearcat[\s\S]*total=\{payload\.schoolTotalToday\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*actualTotal=\{payload\.schoolTotalToday\}/);
   assert.match(board, /<GroupStarBearcat[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
-  assert.match(board, /<GroupStarBearcat[\s\S]*awardCount=\{groupAwardCount\}/);
-  assert.match(board, /<GroupStarBearcat[\s\S]*celebrationKey=\{celebration\?\.nonce \?\? 0\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*presentation=\{bearyAnimation\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*motionEnabled=\{motionEnabled\}/);
+  assert.match(board, /onFeedAnimationEnd=\{\(phaseToken\) => dispatchBearyAnimation/);
+  assert.match(board, /onFanfareAnimationEnd=\{\(phaseToken\) => dispatchBearyAnimation/);
+  assert.match(board, /onSwoleActionAnimationEnd=\{\(phaseToken\) => dispatchBearyAnimation/);
   assert.doesNotMatch(board, /GroupStarBucket/);
 
   const summaryStart = board.indexOf('<aside className="school-summary"');
@@ -267,30 +270,34 @@ test("the school total advances a bottom-anchored, growing and chomping Beary", 
     "the exact star total and Feed Beary heading should appear above the mascot",
   );
 
-  assert.match(bearcat, /const safeTotal = Math\.max\(0, Math\.floor\(total\)\)/);
-  assert.match(bearcat, /const progress = bearyStageProgress\(safeTotal, thresholds\)/);
-  assert.match(bearcat, /const stageLabel = BEARY_STAGE_LABELS\[progress\.stage\]/);
-  assert.match(bearcat, /const growthRange:[\s\S]*baby: \[0\.54, 0\.64\][\s\S]*toddler: \[0\.64, 0\.74\][\s\S]*kid: \[0\.74, 0\.84\][\s\S]*teen: \[0\.84, 0\.94\][\s\S]*adult: \[0\.94, 1\.04\][\s\S]*swole: \[1\.1, 1\.1\]/);
-  assert.match(bearcat, /const growth = growthStart \+ \(growthEnd - growthStart\) \* progress\.fillRatio/);
+  assert.match(bearcat, /const safeTotal = Math\.max\(0, Math\.floor\(actualTotal\)\)/);
+  assert.match(bearcat, /const shownStage = presentation\.shownStage/);
+  assert.match(bearcat, /const incomingStage = presentation\.incomingStage/);
+  assert.match(bearcat, /const progress = bearyStageProgressFor\(shownStage, visualTotal, thresholds\)/);
+  assert.match(bearcat, /const stageLabel = BEARY_STAGE_LABELS\[shownStage\]/);
+  assert.match(bearcat, /const visual = BEARY_STAGE_VISUALS\[stage\]/);
+  assert.match(bearcat, /visual\.growthStart \+ \(visual\.growthEnd - visual\.growthStart\) \* progress\.fillRatio/);
   assert.match(bearcat, /--bearcat-fill/);
-  assert.match(bearcat, /--bearcat-growth/);
+  assert.match(bearcat, /--bearcat-figure-growth/);
+  assert.match(bearcat, /--bearcat-mouth-x/);
   assert.match(bearcat, /--bearcat-mouth-y/);
-  assert.match(bearcat, /group-star-bearcat--\$\{progress\.stage\}/);
-  assert.match(bearcat, /data-beary-stage=\{progress\.stage\}/);
-  assert.match(bearcat, /Math\.min\(Math\.max\(0, Math\.floor\(awardCount\)\), 12\)/);
+  assert.match(bearcat, /group-star-bearcat--\$\{shownStage\}/);
+  assert.match(bearcat, /data-beary-stage=\{shownStage\}/);
+  assert.match(bearcat, /data-beary-phase=\{presentation\.phase\}/);
+  assert.match(bearcat, /const visibleDrops = presentation\.phase === "feeding" \? presentation\.feedCount : 0/);
   assert.match(bearcat, /Array\.from\(\{ length: visibleDrops \}/);
-  assert.match(bearcat, /key=\{`\$\{celebrationKey\}-\$\{index\}`\}/);
-  assert.match(bearcat, /key=\{`beary-\$\{progress\.stage\}-\$\{celebrationKey\}`\}/);
+  assert.match(bearcat, /key=\{`\$\{presentation\.phaseToken\}-\$\{index\}`\}/);
+  assert.match(bearcat, /key=\{`\$\{variant\}-\$\{stage\}-\$\{phaseToken\}`\}/);
   assert.match(bearcat, /import Image from "next\/image"/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{progress\.stage\}-closed\.png`\}/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{progress\.stage\}-open\.png`\}/);
+  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-closed\.png`\}/);
+  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-open\.png`\}/);
   assert.match(bearcat, /group-star-bearcat__frame--closed/);
   assert.match(bearcat, /group-star-bearcat__frame--open/);
   assert.match(bearcat, /group-star-bearcat__level/);
   assert.match(bearcat, /\{stageLabel\}/);
   assert.match(bearcat, /\$\{progress\.starsToNext\} ★ to \$\{nextStageLabel\}/);
   assert.match(bearcat, /role="progressbar"/);
-  assert.match(bearcat, /aria-valuemin=\{progress\.stage === "swole" \? 0 : progress\.start\}/);
+  assert.match(bearcat, /aria-valuemin=\{shownStage === "swole" \? 0 : progress\.start\}/);
   assert.match(bearcat, /aria-valuenow=\{progressValue\}/);
   assert.match(bearcat, /aria-valuemax=\{progress\.goal\}/);
   assert.match(bearcat, /aria-valuetext=\{nextStageLabel \?/);
@@ -301,14 +308,14 @@ test("the school total advances a bottom-anchored, growing and chomping Beary", 
   );
   assert.match(
     styles,
-    /\.group-star-bearcat__mascot\s*\{[\s\S]*bottom:\s*0[\s\S]*scale\(var\(--bearcat-growth\)\)[\s\S]*transform-origin:\s*50% 100%/,
+    /\.group-star-bearcat__figure\s*\{[\s\S]*bottom:\s*0[\s\S]*scale\(var\(--bearcat-figure-growth\)\)[\s\S]*transform-origin:\s*50% 100%/,
   );
   assert.match(styles, /\.group-star-bearcat__fill\s*\{[\s\S]*scaleY\(var\(--bearcat-fill\)\)/);
   assert.match(styles, /\.group-star-bearcat__drops i\s*\{[\s\S]*animation:\s*bearcatStarFeed/);
-  assert.match(styles, /\.group-star-bearcat\.is-feeding \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*bearcatNibble/);
+  assert.match(styles, /\.group-star-bearcat\.is-feeding \.group-star-bearcat__figure--shown \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*bearcatNibble/);
   assert.match(
     styles,
-    /\.group-star-bearcat\.is-feeding \.group-star-bearcat__frame--open\s*\{[\s\S]*animation:\s*bearyJawChomp/,
+    /\.group-star-bearcat\.is-feeding \.group-star-bearcat__figure--shown \.group-star-bearcat__frame--open\s*\{[\s\S]*animation:\s*bearyJawChomp/,
   );
   assert.match(styles, /@keyframes bearcatStarFeed/);
   assert.match(styles, /@keyframes bearcatNibble/);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   fallbackClasses,
   type LeaderboardPayload,
@@ -16,7 +16,16 @@ import { ClassroomAvatar } from "./ClassroomAvatar";
 import { GroupStarBearcat } from "./GroupStarBearcat";
 import { STAR_TOWER_MIN_HEIGHT, StarTower } from "./StarTower";
 import { DEFAULT_BEARY_THRESHOLDS } from "./beary-thresholds";
-import { normalizeBearyThresholds } from "./beary-stages";
+import {
+  BEARY_SEQUENCE_TIMING,
+  bearySequenceDuration,
+  bearyStageFor,
+  normalizeBearyThresholds,
+} from "./beary-stages";
+import {
+  createBearyAnimationState,
+  reduceBearyAnimation,
+} from "./beary-animation";
 import { classroomAccentColor } from "./classroom-visuals";
 
 const timeframeOptions: Array<{
@@ -123,6 +132,7 @@ function TodayBoard({
               "--tower-min-height": `${STAR_TOWER_MIN_HEIGHT}px`,
             } as React.CSSProperties}
             role="listitem"
+            data-classroom-id={classroom.id}
             ref={(node) => registerRow(classroom.id, node)}
             key={classroom.id}
           >
@@ -139,7 +149,7 @@ function TodayBoard({
               label={`${classroom.today} lunchtime ${classroom.today === 1 ? "star" : "stars"} today`}
             />
             <div className="leaderboard-lane__class">
-              <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
+              <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} data-star-target aria-hidden="true">
                 <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
               </div>
               <div className="leaderboard-lane__identity">
@@ -180,10 +190,11 @@ function JourneyBoard({
             className={`journey-row${celebrationDeltas.has(classroom.id) ? " is-new-star" : ""}`}
             style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
             role="listitem"
+            data-classroom-id={classroom.id}
             ref={(node) => registerRow(classroom.id, node)}
             key={classroom.id}
           >
-            <div className={`journey-row__mascot shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
+            <div className={`journey-row__mascot shape-${classroom.shape ?? "circle"}`} data-star-target aria-hidden="true">
               <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
             </div>
             <div className="journey-row__identity">
@@ -231,10 +242,21 @@ export function LunchStarsBoard() {
     schoolTotalToday: fallbackClasses.reduce((sum, classroom) => sum + classroom.today, 0),
     bearyThresholds: { ...DEFAULT_BEARY_THRESHOLDS },
   });
+  const [bearyAnimation, dispatchBearyAnimation] = useReducer(
+    reduceBearyAnimation,
+    undefined,
+    () => createBearyAnimationState(
+      fallbackClasses.reduce((sum, classroom) => sum + classroom.today, 0),
+      DEFAULT_BEARY_THRESHOLDS,
+    ),
+  );
   const [connection, setConnection] = useState<"loading" | "live" | "demo">("loading");
   const [todayLabel, setTodayLabel] = useState(formattedToday);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [motionEnabled, setMotionEnabled] = useState(true);
+  const motionEnabledRef = useRef(true);
+  const bearyThresholdsRef = useRef(payload.bearyThresholds);
+  const schoolTotalRef = useRef(payload.schoolTotalToday);
   const previousMetrics = useRef<Map<number, ScoreSnapshot>>(new Map());
   const refreshSequence = useRef(0);
   const celebrationTimer = useRef<number | null>(null);
@@ -279,6 +301,11 @@ export function LunchStarsBoard() {
         })
         .filter((item): item is { id: number; delta: number } => item !== null);
       const before = new Map(previousMetrics.current);
+      const hadScoreBaseline = previousMetrics.current.size > 0;
+      const previousSchoolTotal = [...before.values()].reduce(
+        (sum, classroom) => sum + classroom.today,
+        0,
+      );
       previousMetrics.current = new Map(
         nextPayload.classes.map((classroom) => [
           classroom.id,
@@ -287,6 +314,18 @@ export function LunchStarsBoard() {
       );
       captureRowPositions();
       setPayload(nextPayload);
+      bearyThresholdsRef.current = nextPayload.bearyThresholds;
+      schoolTotalRef.current = nextPayload.schoolTotalToday;
+      dispatchBearyAnimation({
+        type: "SYNC",
+        total: nextPayload.schoolTotalToday,
+        thresholds: nextPayload.bearyThresholds,
+        animate:
+          hadScoreBaseline &&
+          motionEnabledRef.current &&
+          document.visibilityState === "visible",
+        targets: increased,
+      });
       setConnection("live");
       if (increased.length > 0) {
         if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
@@ -302,12 +341,20 @@ export function LunchStarsBoard() {
         const celebrationDuration = Math.max(
           2000 + Math.max(0, longestLaneDrop - 1) * 160,
           1450 + Math.max(0, bearcatSnackCount - 1) * 95,
+          bearySequenceDuration(
+            bearyStageFor(previousSchoolTotal, nextPayload.bearyThresholds),
+            bearyStageFor(nextPayload.schoolTotalToday, nextPayload.bearyThresholds),
+          ) + 120,
         );
         celebrationTimer.current = window.setTimeout(() => {
           captureRowPositions();
           setCelebration(null);
           celebrationTimer.current = null;
         }, celebrationDuration);
+      } else if (hadScoreBaseline && nextPayload.schoolTotalToday < previousSchoolTotal) {
+        if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
+        celebrationTimer.current = null;
+        setCelebration(null);
       }
     } catch {
       if (requestId === refreshSequence.current) setConnection("demo");
@@ -321,7 +368,18 @@ export function LunchStarsBoard() {
     const fallbackAnimations = rowFallbackAnimations.current;
     queueMicrotask(() => void refresh());
     const refreshVisibleBoard = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") {
+        void refresh();
+        return;
+      }
+      if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
+      celebrationTimer.current = null;
+      setCelebration(null);
+      dispatchBearyAnimation({
+        type: "SNAP",
+        total: schoolTotalRef.current,
+        thresholds: bearyThresholdsRef.current,
+      });
     };
     const interval = window.setInterval(refreshVisibleBoard, 1500);
     const channel = "BroadcastChannel" in window
@@ -361,7 +419,45 @@ export function LunchStarsBoard() {
   }, []);
 
   useEffect(() => {
+    bearyThresholdsRef.current = payload.bearyThresholds;
+  }, [payload.bearyThresholds]);
+
+  useEffect(() => {
+    const phaseToken = bearyAnimation.phaseToken;
+    let duration = 0;
+    let type: "FEED_FINISHED" | "FANFARE_FINISHED" | "SWOLE_ACTION_FINISHED" | null = null;
+    if (bearyAnimation.phase === "feeding") {
+      duration = BEARY_SEQUENCE_TIMING.feedingMs;
+      type = "FEED_FINISHED";
+    } else if (bearyAnimation.phase === "fanfare") {
+      duration = bearyAnimation.incomingStage === "swole"
+        ? BEARY_SEQUENCE_TIMING.swoleArrivalMs
+        : BEARY_SEQUENCE_TIMING.fanfareMs;
+      type = "FANFARE_FINISHED";
+    } else if (bearyAnimation.phase === "swole-action") {
+      duration = BEARY_SEQUENCE_TIMING.swoleActionMs;
+      type = "SWOLE_ACTION_FINISHED";
+    }
+    if (!type) return;
+
+    const timer = window.setTimeout(() => {
+      dispatchBearyAnimation({
+        type,
+        phaseToken,
+        thresholds: bearyThresholdsRef.current,
+      });
+    }, duration);
+    return () => window.clearTimeout(timer);
+  }, [bearyAnimation.incomingStage, bearyAnimation.phase, bearyAnimation.phaseToken]);
+
+  useEffect(() => {
     if (motionEnabled) return;
+    motionEnabledRef.current = false;
+    dispatchBearyAnimation({
+      type: "SNAP",
+      total: payload.schoolTotalToday,
+      thresholds: payload.bearyThresholds,
+    });
     rowAnimations.current.forEach((animation) => animation.cancel());
     rowFallbackAnimations.current.forEach((fallback) => {
       window.cancelAnimationFrame(fallback.raf);
@@ -371,6 +467,10 @@ export function LunchStarsBoard() {
       fallback.node.style.zIndex = "";
     });
     rowFallbackAnimations.current.clear();
+  }, [motionEnabled, payload.bearyThresholds, payload.schoolTotalToday]);
+
+  useEffect(() => {
+    motionEnabledRef.current = motionEnabled;
   }, [motionEnabled]);
 
   const sortedClasses = useMemo(
@@ -461,7 +561,6 @@ export function LunchStarsBoard() {
     () => new Map(celebration?.items.map((item) => [item.id, item.delta]) ?? []),
     [celebration],
   );
-  const groupAwardCount = celebration?.items.reduce((sum, item) => sum + item.delta, 0) ?? 0;
   const celebratingClasses = payload.classes.filter((classroom) => celebrationDeltas.has(classroom.id));
   const liveAnnouncement = celebratingClasses
     .map((classroom) => `${classroom.name} now has ${classroom.today} ${classroom.today === 1 ? "star" : "stars"}`)
@@ -605,10 +704,25 @@ export function LunchStarsBoard() {
             </div>
           </div>
           <GroupStarBearcat
-            total={payload.schoolTotalToday}
+            actualTotal={payload.schoolTotalToday}
             thresholds={payload.bearyThresholds}
-            awardCount={groupAwardCount}
-            celebrationKey={celebration?.nonce ?? 0}
+            presentation={bearyAnimation}
+            motionEnabled={motionEnabled}
+            onFeedAnimationEnd={(phaseToken) => dispatchBearyAnimation({
+              type: "FEED_FINISHED",
+              phaseToken,
+              thresholds: bearyThresholdsRef.current,
+            })}
+            onFanfareAnimationEnd={(phaseToken) => dispatchBearyAnimation({
+              type: "FANFARE_FINISHED",
+              phaseToken,
+              thresholds: bearyThresholdsRef.current,
+            })}
+            onSwoleActionAnimationEnd={(phaseToken) => dispatchBearyAnimation({
+              type: "SWOLE_ACTION_FINISHED",
+              phaseToken,
+              thresholds: bearyThresholdsRef.current,
+            })}
           />
         </aside>
       </section>

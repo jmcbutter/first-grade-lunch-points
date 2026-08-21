@@ -295,15 +295,17 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
 
   assert.match(board, /bearyThresholds: normalizeBearyThresholds\(candidate\.bearyThresholds\)/);
   assert.match(board, /bearyThresholds: \{ \.\.\.DEFAULT_BEARY_THRESHOLDS \}/);
-  assert.match(board, /<GroupStarBearcat[\s\S]*total=\{payload\.schoolTotalToday\}[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*actualTotal=\{payload\.schoolTotalToday\}[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*presentation=\{bearyAnimation\}/);
   assert.match(board, /new BroadcastChannel\(LUNCH_STARS_CHANNEL\)/);
   assert.match(board, /channel\?\.addEventListener\("message", refreshFromLiveEvent\)/);
 
-  assert.match(bearcat, /const progress = bearyStageProgress\(safeTotal, thresholds\)/);
-  assert.match(bearcat, /data-beary-stage=\{progress\.stage\}/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{progress\.stage\}-closed\.png`\}/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{progress\.stage\}-open\.png`\}/);
-  assert.match(bearcat, /BEARY_STAGE_LABELS\[progress\.stage\]/);
+  assert.match(bearcat, /const progress = bearyStageProgressFor\(shownStage, visualTotal, thresholds\)/);
+  assert.match(bearcat, /data-beary-stage=\{shownStage\}/);
+  assert.match(bearcat, /data-beary-incoming-stage=\{incomingStage \?\? undefined\}/);
+  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-closed\.png`\}/);
+  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-open\.png`\}/);
+  assert.match(bearcat, /BEARY_STAGE_LABELS\[shownStage\]/);
 
   assert.match(live, /"beary-settings-updated"/);
   assert.match(teacher, /fetch\("\/api\/settings\/beary"/);
