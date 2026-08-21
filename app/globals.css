@@ -5441,6 +5441,8 @@ p {
 }
 
 .school-summary {
+  position: relative;
+  z-index: 2;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -5448,6 +5450,7 @@ p {
   justify-content: flex-start;
   gap: 13px;
   padding: 15px 4px 16px;
+  overflow: visible;
   border: 2px solid var(--line);
   border-radius: 30px;
   background:

@@ -23,6 +23,12 @@ async function render(pathname = "/") {
   );
 }
 
+function cssDeclarationBlocks(styles, selector) {
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [...styles.matchAll(new RegExp(`${escapedSelector}\\s*\\{([^{}]*)\\}`, "g"))]
+    .map((match) => match[1]);
+}
+
 test("server-renders the projector-first vertical Lunch Stars leaderboard", async () => {
   const response = await render("/");
   assert.equal(response.status, 200);
@@ -208,6 +214,84 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   assert.doesNotMatch(
     board,
     /leaderboard-lane__identity[\s\S]{0,160}<span aria-hidden/,
+  );
+});
+
+test("Beary's sidebar stacking context stays above the leaderboard without clipping at any viewport", async () => {
+  const [board, styles] = await Promise.all([
+    readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  const summaryStart = board.indexOf('<aside className="school-summary"');
+  const summaryEnd = board.indexOf("</aside>", summaryStart);
+  assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
+  assert.match(
+    board.slice(summaryStart, summaryEnd),
+    /<GroupStarBearcat/,
+    "the elevated sidebar must be Beary's direct layout ancestor",
+  );
+
+  const summaryRules = cssDeclarationBlocks(styles, ".school-summary");
+  const scoreboardRules = cssDeclarationBlocks(styles, ".scoreboard");
+  const mascotRootRules = cssDeclarationBlocks(styles, ".group-star-bearcat");
+  const mascotStageRules = cssDeclarationBlocks(styles, ".group-star-bearcat__stage");
+  const projectorRules = cssDeclarationBlocks(styles, ".projector-stage");
+
+  const summaryStackingRule = summaryRules.find((rule) => (
+    /position:\s*relative/.test(rule)
+    && /z-index:\s*\d+/.test(rule)
+    && /overflow:\s*visible/.test(rule)
+  ));
+  assert.ok(
+    summaryStackingRule,
+    "the sidebar grid item itself must establish an unclipped stacking layer",
+  );
+
+  const summaryZIndex = Number(summaryStackingRule.match(/z-index:\s*(\d+)/)?.[1]);
+  const scoreboardZIndex = Number(
+    scoreboardRules.find((rule) => /z-index:\s*\d+/.test(rule))
+      ?.match(/z-index:\s*(\d+)/)?.[1],
+  );
+  assert.ok(
+    Number.isFinite(summaryZIndex)
+      && Number.isFinite(scoreboardZIndex)
+      && summaryZIndex > scoreboardZIndex,
+    "Beary's ancestor stacking layer must outrank the leaderboard, not only its local mascot layer",
+  );
+
+  assert.ok(
+    mascotRootRules.some((rule) => /isolation:\s*isolate/.test(rule) && /overflow:\s*visible/.test(rule)),
+    "Beary's local stacking context should remain unclipped",
+  );
+  assert.ok(
+    mascotStageRules.some((rule) => /overflow:\s*visible/.test(rule)),
+    "the growing artwork must be able to escape its fixed-height stage",
+  );
+
+  for (const [name, rules] of [
+    ["sidebar", summaryRules],
+    ["mascot root", mascotRootRules],
+    ["mascot stage", mascotStageRules],
+    ["projector stage", projectorRules],
+  ]) {
+    assert.ok(
+      rules.every((rule) => !/overflow(?:-x|-y)?:\s*(?:hidden|clip)\b/.test(rule)),
+      `${name} must not clip Beary in desktop, responsive, or full-screen rules`,
+    );
+  }
+
+  const laterSummaryZIndexes = summaryRules
+    .slice(summaryRules.indexOf(summaryStackingRule) + 1)
+    .flatMap((rule) => [...rule.matchAll(/z-index:\s*(-?\d+|auto)/g)].map((match) => match[1]));
+  assert.ok(
+    laterSummaryZIndexes.every((value) => value !== "auto" && Number(value) >= summaryZIndex),
+    "mobile and full-screen overrides must not demote Beary below the leaderboard",
+  );
+  assert.match(
+    styles,
+    /:fullscreen \.school-summary\s*\{[^}]*overflow:\s*visible/,
+    "full-screen mode should explicitly preserve Beary's visible overflow",
   );
 });
 
