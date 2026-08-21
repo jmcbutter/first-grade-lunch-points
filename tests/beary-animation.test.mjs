@@ -320,7 +320,7 @@ test("every stage has an in-bounds mouth target that rises with Beary's visible 
   );
 });
 
-test("Swole pose timelines use every action sprite in one complete sequence", async () => {
+test("Swole pose timelines follow the requested transformation and star-award stories", async () => {
   const [{
     SWOLE_POSE_ASSETS,
     SWOLE_POSE_SCENE_MS,
@@ -400,22 +400,23 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
   );
   assert.deepEqual(Object.keys(SWOLE_POSE_ASSETS), runtimePoses);
   assert.deepEqual(SWOLE_POSE_TIMELINES.arrival, [
-    { pose: "power-up", startPercent: 0, endPercent: 38 },
-    { pose: "victory", startPercent: 38, endPercent: 82 },
-    { pose: "closed", startPercent: 82, endPercent: 100 },
+    { pose: "power-up", startPercent: 0, endPercent: 45 },
+    { pose: "windup", startPercent: 45, endPercent: 88 },
+    { pose: "closed", startPercent: 88, endPercent: 100 },
   ]);
   assert.deepEqual(SWOLE_POSE_TIMELINES.action, [
-    { pose: "power-up", startPercent: 0, endPercent: 33.1 },
-    { pose: "open", startPercent: 33.1, endPercent: 35.5 },
-    { pose: "gulp", startPercent: 35.5, endPercent: 45 },
-    { pose: "windup", startPercent: 45, endPercent: 58 },
-    { pose: "punch", startPercent: 58, endPercent: 68 },
-    { pose: "throw", startPercent: 68, endPercent: 81 },
-    { pose: "victory", startPercent: 81, endPercent: 94 },
-    { pose: "closed", startPercent: 94, endPercent: 100 },
+    { pose: "punch", startPercent: 0, endPercent: 20 },
+    { pose: "victory", startPercent: 20, endPercent: 33.1 },
+    { pose: "gulp", startPercent: 33.1, endPercent: 45 },
+    { pose: "power-up", startPercent: 45, endPercent: 58 },
+    { pose: "throw", startPercent: 58, endPercent: 81 },
+    { pose: "victory", startPercent: 81, endPercent: 100 },
   ]);
-  assert.ok(SWOLE_POSE_SCENE_MS.arrival > 0);
-  assert.ok(SWOLE_POSE_SCENE_MS.action > 0);
+  assert.deepEqual(
+    SWOLE_POSE_SCENE_MS,
+    { arrival: 3100, action: 3800 },
+    "changing the pose order should not lengthen either full-screen scene",
+  );
 
   const arrivalDuration = styles.match(
     /\.swole-screen-scene__figure--arrival\s*\{[^}]*animation:\s*swoleScreenPowerUp\s+([\d.]+)s/,
@@ -465,50 +466,63 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
       timeline.map(({ pose }) => pose),
     ),
   );
-  for (const pose of runtimePoses) {
+  for (const pose of generatedPoses) {
     assert.ok(referencedPoses.has(pose), `${pose} should appear in an on-screen timeline`);
   }
+  assert.ok(referencedPoses.has("closed"), "the transformation should finish on the settled pose");
+  assert.equal(
+    referencedPoses.has("open"),
+    false,
+    "the unused open-mouth frame should stay available and preloaded without interrupting either story",
+  );
 
+  const arrivalPoses = SWOLE_POSE_TIMELINES.arrival.map(({ pose }) => pose);
   const actionPoses = SWOLE_POSE_TIMELINES.action.map(({ pose }) => pose);
-  for (const pose of generatedPoses) {
-    assert.ok(actionPoses.includes(pose), `the action should use the ${pose} sprite`);
-  }
-  assert.ok(
-    actionPoses.indexOf("power-up") < actionPoses.indexOf("open")
-      && actionPoses.indexOf("open") < actionPoses.indexOf("gulp")
-      && actionPoses.indexOf("gulp") < actionPoses.indexOf("windup")
-      && actionPoses.indexOf("windup") < actionPoses.indexOf("punch")
-      && actionPoses.indexOf("punch") < actionPoses.indexOf("throw")
-      && actionPoses.indexOf("throw") < actionPoses.indexOf("victory")
-      && actionPoses.indexOf("victory") < actionPoses.indexOf("closed"),
-    "Swole should rush in, catch, gulp, wind up, punch, throw, celebrate, and settle in story order",
+  assert.deepEqual(
+    arrivalPoses,
+    ["power-up", "windup", "closed"],
+    "the transformation should power up, wind up, then settle",
+  );
+  assert.deepEqual(
+    actionPoses,
+    ["punch", "victory", "gulp", "power-up", "throw", "victory"],
+    "a star award should punch, celebrate, gulp, power up, throw, then celebrate again",
   );
 
   const starCatchMs = 3700 * 0.34;
-  const openWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "open");
-  assert.ok(openWindow, "the star catch needs an open-mouth pose");
+  const gulpWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "gulp");
+  assert.ok(gulpWindow, "the star catch needs the gulp pose");
   assert.ok(
-    starCatchMs >= SWOLE_POSE_SCENE_MS.action * openWindow.startPercent / 100
-      && starCatchMs <= SWOLE_POSE_SCENE_MS.action * openWindow.endPercent / 100,
-    "the mouth should be open at the shared 1,258 ms catch instant",
+    starCatchMs >= SWOLE_POSE_SCENE_MS.action * gulpWindow.startPercent / 100
+      && starCatchMs <= SWOLE_POSE_SCENE_MS.action * gulpWindow.endPercent / 100,
+    "the gulp artwork should own the shared 1,258 ms catch instant",
   );
 
-  const windupWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "windup");
   const punchWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "punch");
+  const powerUpWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "power-up");
   const throwWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "throw");
-  const victoryWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "victory");
-  assert.ok(windupWindow && punchWindow && throwWindow && victoryWindow);
-  assert.deepEqual(
-    [windupWindow.endPercent, punchWindow.endPercent, throwWindow.endPercent, victoryWindow.endPercent],
-    [58, 68, 81, 94],
-    "the new action poses should own distinct visible beats without extending the scene",
-  );
-  assert.equal(windupWindow.endPercent, punchWindow.startPercent);
-  assert.equal(punchWindow.endPercent, throwWindow.startPercent);
+  const victoryWindows = SWOLE_POSE_TIMELINES.action.filter(({ pose }) => pose === "victory");
+  assert.ok(punchWindow && powerUpWindow && throwWindow);
+  assert.equal(victoryWindows.length, 2, "the action should celebrate both before and after the throw");
+  assert.equal(powerUpWindow.endPercent, throwWindow.startPercent);
   assert.equal(
     throwWindow.startPercent,
-    68,
-    "the throw artwork should take over when the caught star reaches its release arc",
+    58,
+    "the throw artwork should take over when Beary reaches the throw waypoint",
+  );
+
+  const roamingKeyframes = styles.match(/@keyframes swoleScreenRoam\s*\{([\s\S]*?)\n\}/)?.[1];
+  const starFlightKeyframes = styles.match(/@keyframes swoleStarCatchThrow\s*\{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(roamingKeyframes && starFlightKeyframes);
+  assert.match(
+    roamingKeyframes,
+    /58%\s*\{[\s\S]*?var\(--swole-throw-x\)[\s\S]*?var\(--swole-throw-y\)/,
+    "the throw pose should start at Beary's throw-position waypoint",
+  );
+  assert.match(
+    starFlightKeyframes,
+    /34%\s*\{[\s\S]*?var\(--swole-catch-x\)[\s\S]*?68%\s*\{[\s\S]*?var\(--swole-arc-x\)/,
+    "the star should still reach the mouth at 34% and remain held until the 68% release arc",
   );
 });
 
@@ -547,7 +561,7 @@ test("Swole pose layers stay decorative and cannot finish the outer roam early",
   assert.match(
     bearcat,
     /useEffect\(\(\) => \{[\s\S]*spritePreloads\.current = Object\.values\(SWOLE_POSE_ASSETS\)\s*\.map\(\(\{ src \}\) => \{[\s\S]*new window\.Image\(\)[\s\S]*sprite\.src = src[\s\S]*return sprite[\s\S]*\}\);[\s\S]*\}, \[\]\);/,
-    "all six manifest frames should preload once when the scoreboard mounts",
+    "all eight manifest frames should preload once when the scoreboard mounts",
   );
 
   assert.match(bearcat, /if \(event\.target !== event\.currentTarget\) return;/);

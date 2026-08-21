@@ -81,19 +81,17 @@ export const SWOLE_POSE_SCENE_MS: Record<SwoleScreenMode, number> = {
 
 export const SWOLE_POSE_TIMELINES = {
   arrival: [
-    { pose: "power-up", startPercent: 0, endPercent: 38 },
-    { pose: "victory", startPercent: 38, endPercent: 82 },
-    { pose: "closed", startPercent: 82, endPercent: 100 },
+    { pose: "power-up", startPercent: 0, endPercent: 45 },
+    { pose: "windup", startPercent: 45, endPercent: 88 },
+    { pose: "closed", startPercent: 88, endPercent: 100 },
   ],
   action: [
-    { pose: "power-up", startPercent: 0, endPercent: 33.1 },
-    // The neutral open-mouth frame owns the exact 1,258 ms star-catch instant.
-    { pose: "open", startPercent: 33.1, endPercent: 35.5 },
-    { pose: "gulp", startPercent: 35.5, endPercent: 45 },
-    { pose: "windup", startPercent: 45, endPercent: 58 },
-    { pose: "punch", startPercent: 58, endPercent: 68 },
-    { pose: "throw", startPercent: 68, endPercent: 81 },
-    { pose: "victory", startPercent: 81, endPercent: 94 },
-    { pose: "closed", startPercent: 94, endPercent: 100 },
+    { pose: "punch", startPercent: 0, endPercent: 20 },
+    { pose: "victory", startPercent: 20, endPercent: 33.1 },
+    // Gulp takes over at the shared star-and-mouth catch point.
+    { pose: "gulp", startPercent: 33.1, endPercent: 45 },
+    { pose: "power-up", startPercent: 45, endPercent: 58 },
+    { pose: "throw", startPercent: 58, endPercent: 81 },
+    { pose: "victory", startPercent: 81, endPercent: 100 },
   ],
 } as const satisfies Record<SwoleScreenMode, readonly SwolePoseWindow[]>;
