@@ -6,8 +6,24 @@ import ts from "typescript";
 
 const thresholds = { toddler: 10, kid: 20, teen: 30, adult: 40, swole: 50 };
 const stages = ["baby", "toddler", "kid", "teen", "adult", "swole"];
-const swoleRuntimePoses = ["closed", "open", "power-up", "gulp", "windup", "throw"];
-const generatedSwoleActionPoses = new Set(["power-up", "gulp", "windup", "throw"]);
+const swoleRuntimePoses = [
+  "closed",
+  "open",
+  "power-up",
+  "gulp",
+  "windup",
+  "punch",
+  "throw",
+  "victory",
+];
+const generatedSwoleActionPoses = new Set([
+  "power-up",
+  "gulp",
+  "windup",
+  "punch",
+  "throw",
+  "victory",
+]);
 const thresholdKeys = ["toddler", "kid", "teen", "adult", "swole"];
 
 function rgbFromHex(value) {
@@ -170,7 +186,7 @@ test("every Beary stage has transparent resting and chomping PNG artwork", async
   }
 });
 
-test("all six Swole runtime sprites use transparent normalized WebP canvases", async () => {
+test("all eight Swole runtime sprites use transparent normalized WebP canvases", async () => {
   const canvases = new Set();
 
   for (const pose of swoleRuntimePoses) {

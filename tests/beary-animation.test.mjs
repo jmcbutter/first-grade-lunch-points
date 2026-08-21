@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import sharp from "sharp";
 import ts from "typescript";
@@ -330,8 +330,17 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
     loadBearyAnimation(),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
-  const runtimePoses = ["closed", "open", "power-up", "gulp", "windup", "throw"];
-  const generatedPoses = ["power-up", "gulp", "windup", "throw"];
+  const runtimePoses = [
+    "closed",
+    "open",
+    "power-up",
+    "gulp",
+    "windup",
+    "punch",
+    "throw",
+    "victory",
+  ];
+  const generatedPoses = ["power-up", "gulp", "windup", "punch", "throw", "victory"];
 
   assert.deepEqual(
     Object.fromEntries(
@@ -368,18 +377,42 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
         height: 1536,
         visualScale: 1.1,
       },
+      punch: {
+        src: "/beary-swole-sprite-punch.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1.1,
+      },
       throw: {
         src: "/beary-swole-sprite-throw.webp",
         width: 1536,
         height: 1536,
         visualScale: 1.1,
       },
+      victory: {
+        src: "/beary-swole-sprite-victory.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1.1,
+      },
     },
-    "the six-frame runtime manifest should preserve normalized sizes and pose registration",
+    "the eight-frame runtime manifest should preserve normalized sizes and pose registration",
   );
   assert.deepEqual(Object.keys(SWOLE_POSE_ASSETS), runtimePoses);
   assert.deepEqual(SWOLE_POSE_TIMELINES.arrival, [
-    { pose: "power-up", startPercent: 0, endPercent: 100 },
+    { pose: "power-up", startPercent: 0, endPercent: 38 },
+    { pose: "victory", startPercent: 38, endPercent: 82 },
+    { pose: "closed", startPercent: 82, endPercent: 100 },
+  ]);
+  assert.deepEqual(SWOLE_POSE_TIMELINES.action, [
+    { pose: "power-up", startPercent: 0, endPercent: 33.1 },
+    { pose: "open", startPercent: 33.1, endPercent: 35.5 },
+    { pose: "gulp", startPercent: 35.5, endPercent: 45 },
+    { pose: "windup", startPercent: 45, endPercent: 58 },
+    { pose: "punch", startPercent: 58, endPercent: 68 },
+    { pose: "throw", startPercent: 68, endPercent: 81 },
+    { pose: "victory", startPercent: 81, endPercent: 94 },
+    { pose: "closed", startPercent: 94, endPercent: 100 },
   ]);
   assert.ok(SWOLE_POSE_SCENE_MS.arrival > 0);
   assert.ok(SWOLE_POSE_SCENE_MS.action > 0);
@@ -415,6 +448,27 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
     }
   }
 
+  const publicSpriteFiles = (await readdir(new URL("../public/", import.meta.url)))
+    .filter((filename) => /^beary-swole-sprite-[a-z-]+\.webp$/.test(filename))
+    .sort();
+  const manifestSpriteFiles = Object.values(SWOLE_POSE_ASSETS)
+    .map(({ src }) => src.slice(1))
+    .sort();
+  assert.deepEqual(
+    manifestSpriteFiles,
+    publicSpriteFiles,
+    "every production Swole sprite should be declared in the runtime manifest",
+  );
+
+  const referencedPoses = new Set(
+    Object.values(SWOLE_POSE_TIMELINES).flatMap((timeline) =>
+      timeline.map(({ pose }) => pose),
+    ),
+  );
+  for (const pose of runtimePoses) {
+    assert.ok(referencedPoses.has(pose), `${pose} should appear in an on-screen timeline`);
+  }
+
   const actionPoses = SWOLE_POSE_TIMELINES.action.map(({ pose }) => pose);
   for (const pose of generatedPoses) {
     assert.ok(actionPoses.includes(pose), `the action should use the ${pose} sprite`);
@@ -423,8 +477,11 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
     actionPoses.indexOf("power-up") < actionPoses.indexOf("open")
       && actionPoses.indexOf("open") < actionPoses.indexOf("gulp")
       && actionPoses.indexOf("gulp") < actionPoses.indexOf("windup")
-      && actionPoses.indexOf("windup") < actionPoses.indexOf("throw"),
-    "Swole should rush in, catch, gulp, wind up, and throw in story order",
+      && actionPoses.indexOf("windup") < actionPoses.indexOf("punch")
+      && actionPoses.indexOf("punch") < actionPoses.indexOf("throw")
+      && actionPoses.indexOf("throw") < actionPoses.indexOf("victory")
+      && actionPoses.indexOf("victory") < actionPoses.indexOf("closed"),
+    "Swole should rush in, catch, gulp, wind up, punch, throw, celebrate, and settle in story order",
   );
 
   const starCatchMs = 3700 * 0.34;
@@ -437,13 +494,21 @@ test("Swole pose timelines use every action sprite in one complete sequence", as
   );
 
   const windupWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "windup");
+  const punchWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "punch");
   const throwWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "throw");
-  assert.ok(windupWindow && throwWindow);
-  assert.equal(windupWindow.endPercent, throwWindow.startPercent);
+  const victoryWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "victory");
+  assert.ok(windupWindow && punchWindow && throwWindow && victoryWindow);
+  assert.deepEqual(
+    [windupWindow.endPercent, punchWindow.endPercent, throwWindow.endPercent, victoryWindow.endPercent],
+    [58, 68, 81, 94],
+    "the new action poses should own distinct visible beats without extending the scene",
+  );
+  assert.equal(windupWindow.endPercent, punchWindow.startPercent);
+  assert.equal(punchWindow.endPercent, throwWindow.startPercent);
   assert.equal(
     throwWindow.startPercent,
-    58,
-    "the throw artwork should take over at the roaming animation's release waypoint",
+    68,
+    "the throw artwork should take over when the caught star reaches its release arc",
   );
 });
 

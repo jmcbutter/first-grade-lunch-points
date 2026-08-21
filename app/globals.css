@@ -6135,8 +6135,13 @@ p {
 }
 
 .swole-screen-scene__pose--windup,
+.swole-screen-scene__pose--punch,
 .swole-screen-scene__pose--throw {
   filter: drop-shadow(8px 10px 0 color-mix(in srgb, var(--palette-black) 30%, transparent));
+}
+
+.swole-screen-scene__pose--victory {
+  filter: drop-shadow(0 10px 0 color-mix(in srgb, var(--palette-black) 28%, transparent));
 }
 
 .swole-star-flight {
