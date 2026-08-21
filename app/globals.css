@@ -6233,12 +6233,21 @@ p {
   transform-origin: 50% 100%;
 }
 
-.swole-screen-scene__frame--open {
+.swole-screen-scene__pose {
+  scale: var(--swole-pose-scale, 1);
   opacity: 0;
+  animation: swolePoseWindow var(--swole-pose-duration) var(--swole-pose-delay) steps(1, end);
+  transform-origin: 50% 100%;
+  will-change: opacity;
 }
 
-.swole-screen-scene--action .swole-screen-scene__frame--open {
-  animation: swoleScreenCatchFace 3.8s steps(1, end) both;
+.swole-screen-scene__pose--gulp {
+  filter: drop-shadow(0 8px 0 color-mix(in srgb, var(--palette-black) 28%, transparent));
+}
+
+.swole-screen-scene__pose--windup,
+.swole-screen-scene__pose--throw {
+  filter: drop-shadow(8px 10px 0 color-mix(in srgb, var(--palette-black) 30%, transparent));
 }
 
 .swole-screen-scene__title {
@@ -6390,9 +6399,8 @@ p {
   }
 }
 
-@keyframes swoleScreenCatchFace {
-  0%, 27%, 47%, 100% { opacity: 0; }
-  28%, 46% { opacity: 1; }
+@keyframes swolePoseWindow {
+  from, to { opacity: 1; }
 }
 
 @keyframes bearyStageArrive {
@@ -6588,8 +6596,8 @@ p {
     animation: swoleScreenRoam 3.8s cubic-bezier(0.2, 0.8, 0.2, 1) both !important;
   }
 
-  .swole-screen-scene.motion-on.swole-screen-scene--action .swole-screen-scene__frame--open {
-    animation: swoleScreenCatchFace 3.8s steps(1, end) both !important;
+  .swole-screen-scene.motion-on .swole-screen-scene__pose {
+    animation: swolePoseWindow var(--swole-pose-duration) var(--swole-pose-delay) steps(1, end) !important;
   }
 
   .swole-screen-scene.motion-on .swole-screen-scene__title {

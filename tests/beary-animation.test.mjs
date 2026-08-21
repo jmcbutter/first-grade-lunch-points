@@ -39,6 +39,14 @@ async function loadBearyAnimation() {
   return { ...stageModule, ...animationModule };
 }
 
+async function loadSwolePoses() {
+  const source = await readFile(
+    new URL("../app/swole-poses.ts", import.meta.url),
+    "utf8",
+  );
+  return import(javascriptDataUrl(source));
+}
+
 function sync(reduceBearyAnimation, state, total, targets = [], animate = true) {
   return reduceBearyAnimation(state, {
     type: "SYNC",
@@ -309,6 +317,203 @@ test("every stage has an in-bounds mouth target that rises with Beary's visible 
     ),
     { baby: 0, toddler: 0, kid: 0, teen: 0, adult: 0, swole: -24 },
     "only Swole needs the measured leftward scene correction",
+  );
+});
+
+test("Swole pose timelines use every action sprite in one complete sequence", async () => {
+  const [{
+    SWOLE_POSE_ASSETS,
+    SWOLE_POSE_SCENE_MS,
+    SWOLE_POSE_TIMELINES,
+  }, { BEARY_SEQUENCE_TIMING }, styles] = await Promise.all([
+    loadSwolePoses(),
+    loadBearyAnimation(),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+  const runtimePoses = ["closed", "open", "power-up", "gulp", "windup", "throw"];
+  const generatedPoses = ["power-up", "gulp", "windup", "throw"];
+
+  assert.deepEqual(
+    Object.fromEntries(
+      runtimePoses.map((pose) => [pose, SWOLE_POSE_ASSETS[pose]]),
+    ),
+    {
+      closed: {
+        src: "/beary-swole-sprite-closed.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1,
+      },
+      open: {
+        src: "/beary-swole-sprite-open.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1,
+      },
+      "power-up": {
+        src: "/beary-swole-sprite-power-up.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1.1,
+      },
+      gulp: {
+        src: "/beary-swole-sprite-gulp.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1.1,
+      },
+      windup: {
+        src: "/beary-swole-sprite-windup.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1.1,
+      },
+      throw: {
+        src: "/beary-swole-sprite-throw.webp",
+        width: 1536,
+        height: 1536,
+        visualScale: 1.1,
+      },
+    },
+    "the six-frame runtime manifest should preserve normalized sizes and pose registration",
+  );
+  assert.deepEqual(Object.keys(SWOLE_POSE_ASSETS), runtimePoses);
+  assert.deepEqual(SWOLE_POSE_TIMELINES.arrival, [
+    { pose: "power-up", startPercent: 0, endPercent: 100 },
+  ]);
+  assert.ok(SWOLE_POSE_SCENE_MS.arrival > 0);
+  assert.ok(SWOLE_POSE_SCENE_MS.action > 0);
+
+  const arrivalDuration = styles.match(
+    /\.swole-screen-scene__figure--arrival\s*\{[^}]*animation:\s*swoleScreenPowerUp\s+([\d.]+)s/,
+  );
+  const actionDuration = styles.match(
+    /\.swole-screen-scene__figure--action\s*\{[^}]*animation:\s*swoleScreenRoam\s+([\d.]+)s/,
+  );
+  assert.ok(arrivalDuration && actionDuration);
+  assert.equal(SWOLE_POSE_SCENE_MS.arrival, Number(arrivalDuration[1]) * 1000);
+  assert.equal(SWOLE_POSE_SCENE_MS.action, Number(actionDuration[1]) * 1000);
+  assert.ok(BEARY_SEQUENCE_TIMING.swoleArrivalMs >= SWOLE_POSE_SCENE_MS.arrival);
+  assert.ok(BEARY_SEQUENCE_TIMING.swoleActionMs >= SWOLE_POSE_SCENE_MS.action);
+
+  for (const [mode, timeline] of Object.entries(SWOLE_POSE_TIMELINES)) {
+    assert.ok(timeline.length > 0, `${mode} should have at least one pose`);
+    assert.equal(timeline[0].startPercent, 0, `${mode} should begin at zero`);
+    assert.equal(timeline.at(-1).endPercent, 100, `${mode} should fill the scene`);
+    for (const [index, window] of timeline.entries()) {
+      assert.ok(SWOLE_POSE_ASSETS[window.pose], `${mode} should use a known ${window.pose} pose`);
+      assert.ok(window.startPercent >= 0 && window.startPercent < 100);
+      assert.ok(window.endPercent > 0 && window.endPercent <= 100);
+      assert.ok(window.startPercent < window.endPercent, `${window.pose} needs visible time`);
+      if (index > 0) {
+        assert.equal(
+          window.startPercent,
+          timeline[index - 1].endPercent,
+          `${mode} should not flash blank or overlap between poses`,
+        );
+      }
+    }
+  }
+
+  const actionPoses = SWOLE_POSE_TIMELINES.action.map(({ pose }) => pose);
+  for (const pose of generatedPoses) {
+    assert.ok(actionPoses.includes(pose), `the action should use the ${pose} sprite`);
+  }
+  assert.ok(
+    actionPoses.indexOf("power-up") < actionPoses.indexOf("open")
+      && actionPoses.indexOf("open") < actionPoses.indexOf("gulp")
+      && actionPoses.indexOf("gulp") < actionPoses.indexOf("windup")
+      && actionPoses.indexOf("windup") < actionPoses.indexOf("throw"),
+    "Swole should rush in, catch, gulp, wind up, and throw in story order",
+  );
+
+  const starCatchMs = 3700 * 0.34;
+  const openWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "open");
+  assert.ok(openWindow, "the star catch needs an open-mouth pose");
+  assert.ok(
+    starCatchMs >= SWOLE_POSE_SCENE_MS.action * openWindow.startPercent / 100
+      && starCatchMs <= SWOLE_POSE_SCENE_MS.action * openWindow.endPercent / 100,
+    "the mouth should be open at the shared 1,258 ms catch instant",
+  );
+
+  const windupWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "windup");
+  const throwWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "throw");
+  assert.ok(windupWindow && throwWindow);
+  assert.equal(windupWindow.endPercent, throwWindow.startPercent);
+  assert.equal(
+    throwWindow.startPercent,
+    58,
+    "the throw artwork should take over at the roaming animation's release waypoint",
+  );
+});
+
+test("Swole pose layers stay decorative and cannot finish the outer roam early", async () => {
+  const [bearcat, styles] = await Promise.all([
+    readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(bearcat, /from "\.\/swole-poses"/);
+  assert.match(bearcat, /const poseWindows = SWOLE_POSE_TIMELINES\[mode\]/);
+  assert.match(bearcat, /poseWindows\.map\(\(\{ pose, startPercent, endPercent \}, index\) =>/);
+  assert.match(bearcat, /const asset = SWOLE_POSE_ASSETS\[pose\]/);
+  assert.match(bearcat, /data-swole-pose=\{pose\}/);
+  assert.match(bearcat, /src=\{asset\.src\}/);
+  assert.match(bearcat, /width=\{asset\.width\}/);
+  assert.match(bearcat, /height=\{asset\.height\}/);
+  assert.match(bearcat, /"--swole-pose-scale": asset\.visualScale/);
+  assert.match(
+    styles,
+    /\.swole-screen-scene__pose\s*\{[^}]*scale:\s*var\(--swole-pose-scale, 1\)/,
+    "each normalized frame should apply its manifest registration scale",
+  );
+  assert.match(
+    bearcat,
+    /data-swole-pose=\{pose\}[\s\S]{0,650}alt=""[\s\S]{0,120}aria-hidden="true"/,
+    "each generated pose should be silent decorative artwork",
+  );
+  assert.match(
+    bearcat,
+    /className=\{`swole-screen-scene[\s\S]{0,350}aria-hidden="true"/,
+    "the full-screen scene should remain outside the accessibility tree",
+  );
+
+  assert.match(bearcat, /const spritePreloads = useRef<HTMLImageElement\[]>\(\[\]\)/);
+  assert.match(
+    bearcat,
+    /useEffect\(\(\) => \{[\s\S]*spritePreloads\.current = Object\.values\(SWOLE_POSE_ASSETS\)\s*\.map\(\(\{ src \}\) => \{[\s\S]*new window\.Image\(\)[\s\S]*sprite\.src = src[\s\S]*return sprite[\s\S]*\}\);[\s\S]*\}, \[\]\);/,
+    "all six manifest frames should preload once when the scoreboard mounts",
+  );
+
+  assert.match(bearcat, /if \(event\.target !== event\.currentTarget\) return;/);
+  assert.match(
+    bearcat,
+    /event\.animationName === "swoleScreenRoam"[\s\S]{0,100}onSwoleActionAnimationEnd/,
+    "only the outer roaming animation should commit the Swole action",
+  );
+  assert.doesNotMatch(
+    bearcat,
+    /event\.animationName === "swolePoseWindow"/,
+    "a child pose window must never advance the reducer",
+  );
+
+  assert.match(
+    styles,
+    /\.swole-screen-scene__pose\s*\{[^}]*opacity:\s*0;[^}]*animation:\s*swolePoseWindow\s+var\(--swole-pose-duration\)\s+var\(--swole-pose-delay\)\s+steps\(1, end\)/,
+  );
+  assert.match(styles, /@keyframes swolePoseWindow\s*\{[\s\S]*opacity:\s*1/);
+  assert.match(
+    bearcat,
+    /const showSwoleScreen = motionEnabled && \(isSwoleArrival \|\| isSwoleAction\)/,
+  );
+  assert.match(
+    styles,
+    /\.swole-screen-scene\.motion-off\s*\{\s*display:\s*none !important/,
+  );
+  assert.match(
+    styles,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.swole-screen-scene\.motion-on \.swole-screen-scene__pose[\s\S]*animation:\s*swolePoseWindow[^;]*!important/,
+    "the projector's explicit Celebrations On setting should keep pose changes enabled",
   );
 });
 

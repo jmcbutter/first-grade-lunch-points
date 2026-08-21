@@ -6,6 +6,8 @@ import ts from "typescript";
 
 const thresholds = { toddler: 10, kid: 20, teen: 30, adult: 40, swole: 50 };
 const stages = ["baby", "toddler", "kid", "teen", "adult", "swole"];
+const swoleRuntimePoses = ["closed", "open", "power-up", "gulp", "windup", "throw"];
+const generatedSwoleActionPoses = new Set(["power-up", "gulp", "windup", "throw"]);
 const thresholdKeys = ["toddler", "kid", "teen", "adult", "swole"];
 
 function rgbFromHex(value) {
@@ -166,6 +168,72 @@ test("every Beary stage has transparent resting and chomping PNG artwork", async
       }
     }
   }
+});
+
+test("all six Swole runtime sprites use transparent normalized WebP canvases", async () => {
+  const canvases = new Set();
+
+  for (const pose of swoleRuntimePoses) {
+    const imageUrl = new URL(
+      `../public/beary-swole-sprite-${pose}.webp`,
+      import.meta.url,
+    );
+    const [contents, details] = await Promise.all([
+      readFile(imageUrl),
+      stat(imageUrl),
+    ]);
+    const [metadata, pixels] = await Promise.all([
+      sharp(contents).metadata(),
+      sharp(contents).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+    ]);
+
+    assert.ok(details.size > 10_000, `${pose} should be real artwork`);
+    assert.equal(contents.subarray(0, 4).toString("ascii"), "RIFF", `${pose} should use a RIFF container`);
+    assert.equal(contents.subarray(8, 12).toString("ascii"), "WEBP", `${pose} should be a WebP`);
+    assert.equal(metadata.format, "webp", `${pose} should decode as WebP`);
+    assert.equal(metadata.hasAlpha, true, `${pose} should include transparency`);
+    assert.equal(pixels.info.channels, 4, `${pose} should decode as RGBA`);
+    assert.equal(pixels.info.width, 1536, `${pose} should use the normalized width`);
+    assert.equal(pixels.info.height, 1536, `${pose} should use the normalized height`);
+    canvases.add(`${pixels.info.width}x${pixels.info.height}`);
+
+    const alphaAt = (x, y) => pixels.data[(y * pixels.info.width + x) * 4 + 3];
+    for (const [x, y] of [
+      [0, 0],
+      [pixels.info.width - 1, 0],
+      [0, pixels.info.height - 1],
+      [pixels.info.width - 1, pixels.info.height - 1],
+    ]) {
+      assert.ok(alphaAt(x, y) <= 1, `${pose} should have transparent corners`);
+    }
+
+    let minX = pixels.info.width;
+    let minY = pixels.info.height;
+    let maxX = -1;
+    let maxY = -1;
+    let visiblePixels = 0;
+    for (let y = 0; y < pixels.info.height; y += 1) {
+      for (let x = 0; x < pixels.info.width; x += 1) {
+        if (alphaAt(x, y) > 8) {
+          minX = Math.min(minX, x);
+          minY = Math.min(minY, y);
+          maxX = Math.max(maxX, x);
+          maxY = Math.max(maxY, y);
+          visiblePixels += 1;
+        }
+      }
+    }
+
+    assert.ok(visiblePixels > 100_000, `${pose} should contain substantial visible artwork`);
+    if (generatedSwoleActionPoses.has(pose)) {
+      assert.ok(minX >= 48, `${pose} should leave transparent room on the left`);
+      assert.ok(minY >= 48, `${pose} should leave transparent room above`);
+      assert.ok(maxX <= pixels.info.width - 49, `${pose} should leave transparent room on the right`);
+      assert.ok(maxY <= pixels.info.height - 49, `${pose} should leave transparent room below`);
+    }
+  }
+
+  assert.deepEqual([...canvases], ["1536x1536"]);
 });
 
 test("Beary goals persist in one guarded settings row with safe defaults", async () => {

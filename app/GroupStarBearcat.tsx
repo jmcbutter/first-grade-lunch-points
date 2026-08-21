@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import type { AnimationEvent, CSSProperties } from "react";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { BearyAnimationState } from "./beary-animation";
 import type { BearyThresholds } from "./beary-thresholds";
@@ -12,6 +12,12 @@ import {
   bearyStageProgressFor,
   type BearyStage,
 } from "./beary-stages";
+import {
+  SWOLE_POSE_ASSETS,
+  SWOLE_POSE_SCENE_MS,
+  SWOLE_POSE_TIMELINES,
+  type SwoleScreenMode,
+} from "./swole-poses";
 
 type GroupStarBearcatProps = {
   actualTotal: number;
@@ -141,12 +147,13 @@ function SwoleScreenFigure({
   layout,
   onAnimationEnd,
 }: {
-  mode: "arrival" | "action";
+  mode: SwoleScreenMode;
   phaseToken: number;
   layout: SwoleScreenLayout;
   onAnimationEnd: (event: AnimationEvent<HTMLSpanElement>) => void;
 }) {
-  const dimensions = BEARY_IMAGE_DIMENSIONS.swole;
+  const sceneDuration = SWOLE_POSE_SCENE_MS[mode];
+  const poseWindows = SWOLE_POSE_TIMELINES[mode];
   return (
     <span
       className={`swole-screen-scene__figure swole-screen-scene__figure--${mode}`}
@@ -169,26 +176,29 @@ function SwoleScreenFigure({
       key={`screen-${mode}-${phaseToken}`}
     >
       <span className="swole-screen-scene__art">
-        <Image
-          className="swole-screen-scene__frame swole-screen-scene__frame--closed"
-          src="/beary-swole-closed.png"
-          width={dimensions.closed.width}
-          height={dimensions.closed.height}
-          alt=""
-          draggable="false"
-          priority
-          unoptimized
-        />
-        <Image
-          className="swole-screen-scene__frame swole-screen-scene__frame--open"
-          src="/beary-swole-open.png"
-          width={dimensions.open.width}
-          height={dimensions.open.height}
-          alt=""
-          draggable="false"
-          priority
-          unoptimized
-        />
+        {poseWindows.map(({ pose, startPercent, endPercent }, index) => {
+          const asset = SWOLE_POSE_ASSETS[pose];
+          return (
+            <Image
+              className={`swole-screen-scene__frame swole-screen-scene__pose swole-screen-scene__pose--${pose}`}
+              data-swole-pose={pose}
+              src={asset.src}
+              width={asset.width}
+              height={asset.height}
+              style={{
+                "--swole-pose-delay": `${sceneDuration * startPercent / 100}ms`,
+                "--swole-pose-duration": `${sceneDuration * (endPercent - startPercent) / 100}ms`,
+                "--swole-pose-scale": asset.visualScale,
+              } as CSSProperties}
+              alt=""
+              aria-hidden="true"
+              draggable="false"
+              priority
+              unoptimized
+              key={`${mode}-${pose}-${index}`}
+            />
+          );
+        })}
       </span>
     </span>
   );
@@ -205,6 +215,7 @@ export function GroupStarBearcat({
 }: GroupStarBearcatProps) {
   const safeTotal = Math.max(0, Math.floor(actualTotal));
   const stageRef = useRef<HTMLDivElement>(null);
+  const spritePreloads = useRef<HTMLImageElement[]>([]);
   const [swoleLayout, setSwoleLayout] = useState<SwoleScreenLayout | null>(null);
   const portalReady = useSyncExternalStore(subscribeToClient, () => true, () => false);
   const shownStage = presentation.shownStage;
@@ -227,6 +238,17 @@ export function GroupStarBearcat({
   const progressValue = shownStage === "swole"
     ? thresholds.swole
     : Math.min(progress.goal, Math.max(progress.start, visualTotal));
+
+  useEffect(() => {
+    if (spritePreloads.current.length > 0) return;
+
+    spritePreloads.current = Object.values(SWOLE_POSE_ASSETS)
+      .map(({ src }) => {
+        const sprite = new window.Image();
+        sprite.src = src;
+        return sprite;
+      });
+  }, []);
 
   useLayoutEffect(() => {
     const stageNode = stageRef.current;
