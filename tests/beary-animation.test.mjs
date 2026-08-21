@@ -61,6 +61,15 @@ function finish(reduceBearyAnimation, state, type, phaseToken = state.phaseToken
   return reduceBearyAnimation(state, { type, phaseToken, thresholds });
 }
 
+function getKeyframeStep(keyframes, percent) {
+  const expectedLabel = `${percent}%`;
+  for (const match of keyframes.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const labels = match[1].split(",").map((label) => label.trim());
+    if (labels.includes(expectedLabel)) return match[2];
+  }
+  assert.fail(`expected a ${expectedLabel} keyframe`);
+}
+
 test("the first live total snaps into place without replaying an old celebration", async () => {
   const { createBearyAnimationState, reduceBearyAnimation } = await loadBearyAnimation();
   const created = createBearyAnimationState(0, thresholds);
@@ -410,7 +419,8 @@ test("Swole pose timelines follow the requested transformation and star-award st
     { pose: "gulp", startPercent: 33.1, endPercent: 45 },
     { pose: "power-up", startPercent: 45, endPercent: 58 },
     { pose: "throw", startPercent: 58, endPercent: 81 },
-    { pose: "victory", startPercent: 81, endPercent: 100 },
+    { pose: "victory", startPercent: 81, endPercent: 94 },
+    { pose: "closed", startPercent: 94, endPercent: 100 },
   ]);
   assert.deepEqual(
     SWOLE_POSE_SCENE_MS,
@@ -485,8 +495,8 @@ test("Swole pose timelines follow the requested transformation and star-award st
   );
   assert.deepEqual(
     actionPoses,
-    ["punch", "victory", "gulp", "power-up", "throw", "victory"],
-    "a star award should punch, celebrate, gulp, power up, throw, then celebrate again",
+    ["punch", "victory", "gulp", "power-up", "throw", "victory", "closed"],
+    "a star award should gear up, jump, gulp, power up, throw, celebrate, then settle",
   );
 
   const starCatchMs = 3700 * 0.34;
@@ -514,16 +524,69 @@ test("Swole pose timelines follow the requested transformation and star-award st
   const roamingKeyframes = styles.match(/@keyframes swoleScreenRoam\s*\{([\s\S]*?)\n\}/)?.[1];
   const starFlightKeyframes = styles.match(/@keyframes swoleStarCatchThrow\s*\{([\s\S]*?)\n\}/)?.[1];
   assert.ok(roamingKeyframes && starFlightKeyframes);
-  assert.match(
-    roamingKeyframes,
-    /58%\s*\{[\s\S]*?var\(--swole-throw-x\)[\s\S]*?var\(--swole-throw-y\)/,
-    "the throw pose should start at Beary's throw-position waypoint",
+
+  for (const percent of [0, 10, 17, 20]) {
+    const step = getKeyframeStep(roamingKeyframes, percent);
+    assert.match(step, /var\(--swole-home-x\)/);
+    assert.match(step, /var\(--swole-home-y\)/);
+  }
+
+  const jumpApex = getKeyframeStep(roamingKeyframes, 27);
+  assert.match(jumpApex, /var\(--swole-catch-anchor-x\)/);
+  assert.match(jumpApex, /var\(--swole-catch-anchor-y\)/);
+  const jumpCatch = getKeyframeStep(roamingKeyframes, 33.1);
+  const gulpHold = getKeyframeStep(roamingKeyframes, 39);
+  const gulpEnd = getKeyframeStep(roamingKeyframes, 45);
+  const powerUpRise = getKeyframeStep(roamingKeyframes, 50);
+  const powerUpPeak = getKeyframeStep(roamingKeyframes, 54);
+  const powerUpEnd = getKeyframeStep(roamingKeyframes, 58);
+  for (const step of [jumpCatch, gulpHold, gulpEnd, powerUpRise, powerUpPeak, powerUpEnd]) {
+    assert.match(step, /var\(--swole-catch-anchor-x\)/);
+    assert.match(step, /var\(--swole-catch-anchor-y\)/);
+  }
+
+  const throwRelease = getKeyframeStep(roamingKeyframes, 66.2);
+  assert.match(throwRelease, /var\(--swole-throw-x\)/);
+  assert.match(throwRelease, /var\(--swole-throw-y\)/);
+
+  const starCatch = getKeyframeStep(starFlightKeyframes, 34);
+  assert.match(starCatch, /var\(--swole-catch-x\)/);
+  assert.match(starCatch, /var\(--swole-catch-y\)/);
+  const starHeld = getKeyframeStep(starFlightKeyframes, 42);
+  assert.match(starHeld, /var\(--swole-catch-x\)/);
+  assert.match(starHeld, /var\(--swole-catch-y\)/);
+  const swallowedStar = getKeyframeStep(starFlightKeyframes, 46);
+  assert.match(swallowedStar, /opacity:\s*0/);
+  const hiddenRelease = getKeyframeStep(starFlightKeyframes, 67.9);
+  assert.match(hiddenRelease, /opacity:\s*0/);
+  const starRelease = getKeyframeStep(starFlightKeyframes, 68);
+  assert.match(starRelease, /opacity:\s*1/);
+  assert.match(starRelease, /var\(--swole-arc-x\)/);
+  assert.match(starRelease, /var\(--swole-arc-y\)/);
+
+  const figureReleaseMs = SWOLE_POSE_SCENE_MS.action * 0.662;
+  const starReleaseMs = 3700 * 0.68;
+  assert.ok(
+    Math.abs(figureReleaseMs - starReleaseMs) <= 1,
+    "Beary should reach the throw anchor when the swallowed stars reappear on their release arc",
   );
-  assert.match(
-    starFlightKeyframes,
-    /34%\s*\{[\s\S]*?var\(--swole-catch-x\)[\s\S]*?68%\s*\{[\s\S]*?var\(--swole-arc-x\)/,
-    "the star should still reach the mouth at 34% and remain held until the 68% release arc",
-  );
+
+  const targetArrival = getKeyframeStep(starFlightKeyframes, 92);
+  assert.match(targetArrival, /var\(--swole-target-x\)/);
+  assert.match(targetArrival, /var\(--swole-target-y\)/);
+  const flightEnd = getKeyframeStep(starFlightKeyframes, 100);
+  assert.match(flightEnd, /opacity:\s*0/);
+
+  for (const percent of [81, 88]) {
+    const victoryReturn = getKeyframeStep(roamingKeyframes, percent);
+    assert.match(victoryReturn, /var\(--swole-catch-anchor-x\)/);
+    assert.match(victoryReturn, /var\(--swole-catch-anchor-y\)/);
+  }
+  for (const percent of [94, 100]) {
+    const homecoming = getKeyframeStep(roamingKeyframes, percent);
+    assert.match(homecoming, /var\(--swole-home-x\)/);
+    assert.match(homecoming, /var\(--swole-home-y\)/);
+  }
 });
 
 test("Swole pose layers stay decorative and cannot finish the outer roam early", async () => {
@@ -795,8 +858,7 @@ test("the Swole power-up and roaming action use a guarded full-screen portal", a
     "the power-up must return to the measured sidebar home position",
   );
   for (const waypoint of [
-    "--swole-sweep-left-x",
-    "--swole-sweep-right-x",
+    "--swole-home-x",
     "--swole-catch-anchor-x",
     "--swole-throw-x",
   ]) {

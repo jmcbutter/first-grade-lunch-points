@@ -92,6 +92,7 @@ export const SWOLE_POSE_TIMELINES = {
     { pose: "gulp", startPercent: 33.1, endPercent: 45 },
     { pose: "power-up", startPercent: 45, endPercent: 58 },
     { pose: "throw", startPercent: 58, endPercent: 81 },
-    { pose: "victory", startPercent: 81, endPercent: 100 },
+    { pose: "victory", startPercent: 81, endPercent: 94 },
+    { pose: "closed", startPercent: 94, endPercent: 100 },
   ],
 } as const satisfies Record<SwoleScreenMode, readonly SwolePoseWindow[]>;

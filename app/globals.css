@@ -6236,27 +6236,48 @@ p {
     opacity: 1;
     transform: translate3d(var(--swole-home-x), var(--swole-home-y), 0) translate(-50%, -100%) scale(var(--swole-home-scale));
   }
-  8% {
+  10% {
     opacity: 1;
-    transform: translate3d(var(--swole-sweep-left-x), var(--swole-sweep-left-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.65)) rotate(-7deg);
+    transform: translate3d(var(--swole-home-x), var(--swole-home-y), 0) translate(-50%, -100%) scale(calc(var(--swole-home-scale) + 0.1)) rotate(-2deg);
   }
-  19% {
-    transform: translate3d(var(--swole-sweep-right-x), var(--swole-sweep-right-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.35)) rotate(7deg);
+  17% {
+    transform: translate3d(var(--swole-home-x), var(--swole-home-y), 0) translate(-50%, -100%) scale(calc(var(--swole-home-scale) + 0.18)) rotate(2deg);
+  }
+  20% {
+    transform: translate3d(var(--swole-home-x), var(--swole-home-y), 0) translate(-50%, -100%) scale(calc(var(--swole-home-scale) + 0.12)) rotate(-3deg);
+  }
+  27% {
+    transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) - 8vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.22)) rotate(-5deg);
   }
   33.1% {
     transform: translate3d(var(--swole-catch-anchor-x), var(--swole-catch-anchor-y), 0) translate(-50%, -100%) scale(var(--swole-screen-scale));
   }
+  39% {
+    transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) + 10px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.1));
+  }
   45% {
     transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) + 16px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.16)) rotate(-3deg);
   }
+  50% {
+    transform: translate3d(calc(var(--swole-catch-anchor-x) - 10px), calc(var(--swole-catch-anchor-y) + 3px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.12)) rotate(-2deg);
+  }
+  54% {
+    transform: translate3d(calc(var(--swole-catch-anchor-x) + 10px), calc(var(--swole-catch-anchor-y) - 3px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.2)) rotate(2deg);
+  }
   58% {
+    transform: translate3d(var(--swole-catch-anchor-x), var(--swole-catch-anchor-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.08));
+  }
+  66.2% {
     transform: translate3d(var(--swole-throw-x), var(--swole-throw-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.52)) rotate(10deg);
   }
-  70% {
-    transform: translate3d(var(--swole-sweep-left-x), calc(var(--swole-sweep-left-y) - 20vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.7)) rotate(-9deg);
+  73% {
+    transform: translate3d(calc(var(--swole-throw-x) + 3vw), calc(var(--swole-throw-y) - 4vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.58)) rotate(15deg);
   }
   81% {
-    transform: translate3d(var(--swole-sweep-right-x), calc(var(--swole-sweep-right-y) - 18vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.55)) rotate(8deg);
+    transform: translate3d(var(--swole-catch-anchor-x), var(--swole-catch-anchor-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.18));
+  }
+  88% {
+    transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) - 6vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.08)) rotate(-3deg);
   }
   94% {
     opacity: 1;
@@ -6349,9 +6370,17 @@ p {
     opacity: 1;
     transform: translate3d(var(--swole-catch-x), var(--swole-catch-y), 0) translate(-50%, -50%) scale(1.18) rotate(8deg);
   }
-  48% {
+  42% {
     opacity: 1;
-    transform: translate3d(calc(var(--swole-catch-x) + 12px), calc(var(--swole-catch-y) - 8px), 0) translate(-50%, -50%) scale(0.92) rotate(-16deg);
+    transform: translate3d(var(--swole-catch-x), var(--swole-catch-y), 0) translate(-50%, -50%) scale(0.65) rotate(-12deg);
+  }
+  46% {
+    opacity: 0;
+    transform: translate3d(var(--swole-catch-x), var(--swole-catch-y), 0) translate(-50%, -50%) scale(0.1) rotate(-22deg);
+  }
+  67.9% {
+    opacity: 0;
+    transform: translate3d(var(--swole-arc-x), var(--swole-arc-y), 0) translate(-50%, -50%) scale(0.45) rotate(130deg);
   }
   68% {
     opacity: 1;
