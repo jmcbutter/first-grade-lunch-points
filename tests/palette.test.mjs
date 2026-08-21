@@ -72,10 +72,10 @@ test("the site exposes one canonical Mena palette with accessible text colors", 
       ].map((key) => [key, resolveHex(properties, key)]),
     ),
     {
-      "--palette-red": "#e7a1a5",
+      "--palette-red": "#c83e43",
       "--palette-black": "#171717",
-      "--palette-silver": "#bfc3c8",
-      "--palette-gold": "#d7ad3a",
+      "--palette-silver": "#aab0b8",
+      "--palette-gold": "#b07d20",
       "--palette-white": "#ffffff",
     },
   );

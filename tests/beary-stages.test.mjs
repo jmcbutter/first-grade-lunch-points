@@ -8,6 +8,28 @@ const thresholds = { toddler: 10, kid: 20, teen: 30, adult: 40, swole: 50 };
 const stages = ["baby", "toddler", "kid", "teen", "adult", "swole"];
 const thresholdKeys = ["toddler", "kid", "teen", "adult", "swole"];
 
+function rgbFromHex(value) {
+  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value);
+  assert.ok(match, `${value} should be a six-digit hex color`);
+  return match.slice(1).map((channel) => Number.parseInt(channel, 16));
+}
+
+function relativeLuminance(value) {
+  const channels = rgbFromHex(value).map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.04045
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+function contrastRatio(foreground, background) {
+  const values = [relativeLuminance(foreground), relativeLuminance(background)]
+    .sort((left, right) => right - left);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
 function javascriptDataUrl(source) {
   const output = ts.transpileModule(source, {
     compilerOptions: {
@@ -333,4 +355,79 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
   assert.match(teacher, /min=(?:\{1\}|"1")/);
   assert.match(teacher, /max=(?:\{999\}|"999")/);
   assert.match(teacher, /Save Beary|Save stage goals/i);
+});
+
+test("the school palette reads as red, silver, and gold instead of pink and yellow", async () => {
+  const [styles, classroomVisuals, layout] = await Promise.all([
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/classroom-visuals.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+  ]);
+  const root = styles.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(root, "the root palette should be defined");
+  const token = (name) => {
+    const value = root.match(new RegExp(`--palette-${name}:\\s*(#[\\da-f]{6})`, "i"))?.[1];
+    assert.ok(value, `--palette-${name} should be a hex color`);
+    return value.toLowerCase();
+  };
+  const palette = {
+    red: token("red"),
+    redSoft: token("red-soft"),
+    redDeep: token("red-deep"),
+    black: token("black"),
+    silver: token("silver"),
+    silverSoft: token("silver-soft"),
+    gold: token("gold"),
+    goldSoft: token("gold-soft"),
+    goldDeep: token("gold-deep"),
+    white: token("white"),
+  };
+
+  assert.deepEqual(palette, {
+    red: "#c83e43",
+    redSoft: "#f9e7e8",
+    redDeep: "#861e25",
+    black: "#171717",
+    silver: "#aab0b8",
+    silverSoft: "#eceff2",
+    gold: "#b07d20",
+    goldSoft: "#f2e5c1",
+    goldDeep: "#664707",
+    white: "#ffffff",
+  });
+
+  const [redR, redG, redB] = rgbFromHex(palette.red);
+  assert.ok(redR - redG >= 100 && redR - redB >= 100, "red must be crimson, not pink");
+  const [goldR, goldG, goldB] = rgbFromHex(palette.gold);
+  assert.ok(goldR - goldG >= 35 && goldG - goldB >= 70, "gold must be antique gold, not lemon yellow");
+  const silverChannels = rgbFromHex(palette.silver);
+  assert.ok(Math.max(...silverChannels) - Math.min(...silverChannels) <= 16, "silver must stay neutral");
+  assert.ok(contrastRatio(palette.white, palette.red) >= 4.5, "white text must remain readable on red");
+  assert.ok(contrastRatio(palette.black, palette.gold) >= 4.5, "black text must remain readable on gold");
+  assert.ok(contrastRatio(palette.redDeep, palette.redSoft) >= 4.5);
+  assert.ok(contrastRatio(palette.goldDeep, palette.goldSoft) >= 4.5);
+
+  const accentBlock = classroomVisuals.match(/CLASSROOM_ACCENT_COLORS\s*=\s*\[([\s\S]*?)\]\s*as const/)?.[1];
+  assert.ok(accentBlock, "classroom accent colors should be declared together");
+  const accents = [...accentBlock.matchAll(/#[\da-f]{6}/gi)].map(([value]) => value);
+  assert.equal(accents.length, 12);
+  assert.equal(new Set(accents.map((value) => value.toLowerCase())).size, 12);
+  for (const [index, accent] of accents.entries()) {
+    const [red, green, blue] = rgbFromHex(accent);
+    if (index % 3 === 0) {
+      assert.ok(red - green >= 70 && red - blue >= 65, `${accent} should read as red`);
+    } else if (index % 3 === 1) {
+      assert.ok(red - green >= 25 && green - blue >= 55, `${accent} should read as gold`);
+    } else {
+      assert.ok(Math.max(red, green, blue) - Math.min(red, green, blue) <= 18, `${accent} should read as silver`);
+    }
+  }
+
+  const paletteCascade = styles.slice(styles.indexOf("/* Mena palette:"));
+  assert.match(
+    paletteCascade,
+    /\.award-button\s*\{[^}]*background:\s*var\(--palette-red\)[^}]*color:\s*var\(--palette-white\)/,
+  );
+  assert.doesNotMatch(styles, /#e7a1a5|#d7ad3a|rgba\(231,\s*161,\s*165|rgba\(215,\s*173,\s*58/gi);
+  assert.match(layout, /themeColor:\s*"#fcfcfd"/);
 });

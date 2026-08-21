@@ -286,11 +286,7 @@ test("stage visuals grow monotonically after normalizing each artwork's visible 
 });
 
 test("every stage has an in-bounds mouth target that rises with Beary's visible size", async () => {
-  const {
-    BEARY_STAGE_ORDER,
-    BEARY_STAGE_VISUALS,
-    SWOLE_CATCH_POSE,
-  } = await loadBearyAnimation();
+  const { BEARY_STAGE_ORDER, BEARY_STAGE_VISUALS } = await loadBearyAnimation();
   let previousMouthHeight = -Infinity;
 
   for (const stage of BEARY_STAGE_ORDER) {
@@ -314,10 +310,9 @@ test("every stage has an in-bounds mouth target that rises with Beary's visible 
     { baby: 0, toddler: 0, kid: 0, teen: 0, adult: 0, swole: -24 },
     "only Swole needs the measured leftward scene correction",
   );
-  assert.deepEqual(SWOLE_CATCH_POSE, { mouthOffsetX: -12, mouthOffsetY: -79 });
 });
 
-test("Swole throws caught stars toward their awarded classroom columns", async () => {
+test("Swole uses viewport geometry to catch stars and throw them toward awarded classrooms", async () => {
   const [board, bearcat] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
@@ -329,26 +324,57 @@ test("Swole throws caught stars toward their awarded classroom columns", async (
     /className="leaderboard-lane__class">[\s\S]{0,180}className=\{`mascot-sticker[^`]*`\} data-star-target/,
   );
   assert.doesNotMatch(board, /className="leaderboard-lane__class" data-star-target/);
+  assert.match(bearcat, /import \{ createPortal \} from "react-dom"/);
+  assert.match(bearcat, /const showSwoleScreen = motionEnabled && \(isSwoleArrival \|\| isSwoleAction\)/);
+  assert.match(bearcat, /const viewportWidth = document\.documentElement\.clientWidth/);
+  assert.match(bearcat, /const viewportHeight = document\.documentElement\.clientHeight/);
+  assert.match(
+    bearcat,
+    /const screenScale = clamp\([\s\S]*Math\.min\(viewportWidth \/ 400, viewportHeight \/ 230\)[\s\S]*1\.75,[\s\S]*3\.4/,
+  );
+  assert.match(bearcat, /const catchMouthX = viewportWidth \* 0\.5/);
+  assert.match(bearcat, /const catchMouthY = viewportHeight \* \(viewportWidth < 600 \? 0\.28 : 0\.25\)/);
+  assert.match(
+    bearcat,
+    /const catchAnchorX = catchMouthX - swoleVisual\.mouthOffsetX \* screenScale/,
+  );
+  assert.match(
+    bearcat,
+    /const catchAnchorY = catchMouthY \+ swoleVisual\.mouthDistanceFromBottom \* screenScale/,
+  );
   assert.match(bearcat, /presentation\.activeTargets\.flatMap/);
-  assert.match(bearcat, /"--bearcat-figure-x": `\$\{visual\.sceneOffsetX\}px`/);
-  assert.match(bearcat, /"--bearcat-scene-x": `\$\{shownVisual\.sceneOffsetX\}px`/);
-  assert.match(
-    bearcat,
-    /const catchX = stageRect\.left \+ stageRect\.width \/ 2 \+ shownVisual\.sceneOffsetX \+ mouthX \+ SWOLE_CATCH_POSE\.mouthOffsetX/,
-  );
-  assert.match(
-    bearcat,
-    /const catchY = stageRect\.top \+ mouthY \+ SWOLE_CATCH_POSE\.mouthOffsetY/,
-  );
   assert.match(
     bearcat,
     /`\[data-classroom-id="\$\{classroomId\}"\] \[data-star-target\]`/,
   );
   assert.match(bearcat, /targetNode\?\.getBoundingClientRect\(\)/);
-  assert.match(bearcat, /targetX:\s*targetRect \? targetRect\.left \+ targetRect\.width \/ 2 : fallbackX/);
-  assert.match(bearcat, /arcY:[\s\S]*targetRect\.top \+ targetRect\.height \/ 2/);
-  assert.match(bearcat, /targetY:\s*targetRect \? targetRect\.top \+ targetRect\.height \/ 2 : fallbackY/);
+  assert.match(bearcat, /const targetX = clamp\([\s\S]*targetRect\.left \+ targetRect\.width \/ 2[\s\S]*viewportWidth - 34/);
+  assert.match(bearcat, /const targetY = clamp\([\s\S]*targetRect\.top \+ targetRect\.height \/ 2[\s\S]*viewportHeight - 34/);
+  assert.match(bearcat, /sweepLeftX: viewportWidth \* 0\.12/);
+  assert.match(bearcat, /sweepRightX: viewportWidth \* 0\.88/);
+  assert.match(bearcat, /throwX: clamp\(targetCenterX, viewportWidth \* 0\.18, viewportWidth \* 0\.82\)/);
+  assert.match(
+    bearcat,
+    /createPortal\([\s\S]*className=\{`swole-screen-scene[\s\S]*data-swole-screen-mode=[\s\S]*aria-hidden="true"[\s\S]*document\.body/,
+  );
+  assert.match(
+    bearcat,
+    /presentation\.phase === "fanfare" && incomingStage && !isSwoleArrival/,
+    "the sidebar must not render a duplicate incoming Swole figure behind the portal",
+  );
   for (const variable of [
+    "home-x",
+    "home-y",
+    "home-scale",
+    "catch-anchor-x",
+    "catch-anchor-y",
+    "screen-scale",
+    "sweep-left-x",
+    "sweep-left-y",
+    "sweep-right-x",
+    "sweep-right-y",
+    "throw-x",
+    "throw-y",
     "start-x",
     "start-y",
     "catch-x",
@@ -362,7 +388,7 @@ test("Swole throws caught stars toward their awarded classroom columns", async (
   }
 });
 
-test("fanfare, Swole arrival and Swole action have guarded CSS motion and a motion-off fallback", async () => {
+test("the Swole power-up and roaming action use a guarded full-screen portal", async () => {
   const [board, bearcat, styles, beary] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
@@ -378,20 +404,40 @@ test("fanfare, Swole arrival and Swole action have guarded CSS motion and a moti
   assert.match(bearcat, /isSwoleArrival \? "is-swole-arrival"/);
   assert.match(bearcat, /isSwoleAction \? "is-swole-action"/);
   assert.match(bearcat, /event\.animationName === "bearcatNibble"/);
-  assert.match(bearcat, /event\.animationName === "bearyStageArrive" \|\| event\.animationName === "swolePowerUp"/);
-  assert.match(bearcat, /event\.animationName === "swoleJumpCatchThrow"/);
+  assert.match(bearcat, /event\.animationName === "bearyStageArrive" \|\| event\.animationName === "swoleScreenPowerUp"/);
+  assert.match(bearcat, /event\.animationName === "swoleScreenRoam"/);
 
   assert.match(styles, /\.group-star-bearcat\.is-fanfare \.group-star-bearcat__figure--incoming \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*bearyStageArrive/);
-  assert.match(styles, /\.group-star-bearcat\.is-swole-arrival \.group-star-bearcat__figure--incoming \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*swolePowerUp/);
-  assert.match(styles, /\.group-star-bearcat\.is-swole-action \.group-star-bearcat__figure--shown \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*swoleJumpCatchThrow/);
-  assert.match(styles, /\.swole-star-flight i\s*\{[\s\S]*animation:\s*swoleStarCatchThrow/);
-  assert.match(styles, /@keyframes swoleStarCatchThrow\s*\{[\s\S]*var\(--swole-catch-x\)[\s\S]*var\(--swole-arc-x\)[\s\S]*var\(--swole-target-x\)/);
+  assert.match(
+    bearcat,
+    /className=\{`swole-screen-scene swole-screen-scene--\$\{isSwoleArrival \? "arrival" : "action"\}/,
+  );
+  assert.match(bearcat, /data-swole-screen-mode=\{isSwoleArrival \? "arrival" : "action"\}/);
+  for (const child of ["backdrop", "rays", "shockwaves", "bolts", "title"]) {
+    assert.match(bearcat, new RegExp(`swole-screen-scene__${child}`));
+  }
+  assert.match(bearcat, /className=\{`swole-screen-scene__figure swole-screen-scene__figure--\$\{mode\}`\}/);
+  assert.match(bearcat, /createPortal\([\s\S]*document\.body/);
+
   assert.match(
     styles,
-    /\.group-star-bearcat__figure\s*\{[^}]*left:\s*calc\(50% \+ var\(--bearcat-figure-x, 0px\)\)[^}]*width:\s*190px/,
+    /\.swole-screen-scene\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*10000;[^}]*inset:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/,
   );
-  assert.match(styles, /:fullscreen \.group-star-bearcat__figure\s*\{\s*width:\s*190px/);
-  assert.doesNotMatch(styles, /\.group-star-bearcat__figure\s*\{[^}]*width:\s*(?:min|clamp)\(/);
+  assert.match(styles, /\.swole-screen-scene__figure\s*\{[^}]*position:\s*absolute;/);
+  assert.match(
+    styles,
+    /\.group-star-bearcat\.is-swole-action \.group-star-bearcat__figure--shown\s*\{[^}]*visibility:\s*hidden;/,
+    "the local Swole must be hidden while its measured portal copy roams",
+  );
+  assert.match(
+    bearcat,
+    /presentation\.phase === "fanfare" && incomingStage && !isSwoleArrival/,
+    "the local incoming stage must be omitted for the full-screen Swole arrival",
+  );
+  assert.match(styles, /\.swole-screen-scene__figure--arrival\s*\{[^}]*animation:\s*swoleScreenPowerUp\s+3\.1s/);
+  assert.match(styles, /\.swole-screen-scene__figure--action\s*\{[^}]*animation:\s*swoleScreenRoam\s+3\.8s/);
+  assert.match(styles, /\.swole-star-flight i\s*\{[\s\S]*animation:\s*swoleStarCatchThrow\s+3\.7s/);
+  assert.match(styles, /@keyframes swoleStarCatchThrow\s*\{[\s\S]*var\(--swole-catch-x\)[\s\S]*var\(--swole-arc-x\)[\s\S]*var\(--swole-target-x\)/);
   assert.match(
     styles,
     /\.group-star-bearcat__drops i\s*\{[\s\S]*left:\s*calc\(50% \+ var\(--bearcat-scene-x, 0px\)\)/,
@@ -406,35 +452,76 @@ test("fanfare, Swole arrival and Swole action have guarded CSS motion and a moti
     "every Swole flight waypoint should use the glyph center as its measured coordinate",
   );
 
-  const mascotAction = styles.match(
-    /\.group-star-bearcat\.is-swole-action \.group-star-bearcat__figure--shown \.group-star-bearcat__art\s*\{([\s\S]*?)\}/,
-  );
+  const arrivalAction = styles.match(/\.swole-screen-scene__figure--arrival\s*\{([^}]*)\}/);
+  const mascotAction = styles.match(/\.swole-screen-scene__figure--action\s*\{([^}]*)\}/);
   const starFlight = styles.match(/\.swole-star-flight i\s*\{([\s\S]*?)\}/);
   const flightCap = bearcat.match(/\.slice\(0, (\d+)\)/);
-  const flightStagger = bearcat.match(/delay:\s*index \* (\d+)/);
-  assert.ok(mascotAction && starFlight && flightCap && flightStagger);
+  assert.ok(arrivalAction && mascotAction && starFlight && flightCap);
+  assert.match(bearcat, /delay:\s*0/, "all caught stars must meet Swole's mouth at once");
+  const arrivalDuration = arrivalAction[1].match(
+    /animation:\s*swoleScreenPowerUp\s+([\d.]+)(ms|s)/,
+  );
   const mascotDuration = mascotAction[1].match(
-    /animation:\s*swoleJumpCatchThrow\s+([\d.]+)(ms|s)/,
+    /animation:\s*swoleScreenRoam\s+([\d.]+)(ms|s)/,
   );
   const flightDuration = starFlight[1].match(
     /animation:\s*swoleStarCatchThrow\s+([\d.]+)(ms|s)/,
   );
-  assert.ok(mascotDuration && flightDuration);
+  assert.ok(arrivalDuration && mascotDuration && flightDuration);
   const toMilliseconds = (value, unit) => Number(value) * (unit === "s" ? 1000 : 1);
-  const latestFlightEnd =
-    toMilliseconds(flightDuration[1], flightDuration[2]) +
-    (Number(flightCap[1]) - 1) * Number(flightStagger[1]);
+  const latestFlightEnd = toMilliseconds(flightDuration[1], flightDuration[2]);
+  assert.equal(Number(flightCap[1]), 6);
+  const mascotCatchTime = toMilliseconds(mascotDuration[1], mascotDuration[2]) * 0.331;
+  const starCatchTime = latestFlightEnd * 0.34;
+  assert.ok(
+    Math.abs(mascotCatchTime - starCatchTime) <= 1,
+    "Swole and every incoming star must reach the shared mouth coordinate together",
+  );
   assert.ok(
     toMilliseconds(mascotDuration[1], mascotDuration[2]) >= latestFlightEnd,
     "the primary mascot animation must not finish before the last thrown star reaches its column",
   );
   assert.ok(
+    beary.BEARY_SEQUENCE_TIMING.swoleArrivalMs >= toMilliseconds(arrivalDuration[1], arrivalDuration[2]),
+    "the arrival fallback must not cut off the full-screen power-up",
+  );
+  assert.ok(
     beary.BEARY_SEQUENCE_TIMING.swoleActionMs >= latestFlightEnd,
     "the Swole fallback timer must leave enough time for the last thrown star",
   );
+  assert.equal(beary.BEARY_SEQUENCE_TIMING.swoleArrivalMs, 3250);
+  assert.equal(beary.BEARY_SEQUENCE_TIMING.swoleActionMs, 4000);
+
+  const powerUp = styles.match(/@keyframes swoleScreenPowerUp\s*\{([\s\S]*?)\n\}/)?.[1];
+  const roam = styles.match(/@keyframes swoleScreenRoam\s*\{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(powerUp && roam);
+  assert.match(powerUp, /var\(--swole-catch-anchor-x\)[\s\S]*var\(--swole-screen-scale\)/);
+  assert.match(
+    powerUp,
+    /100%\s*\{[\s\S]*var\(--swole-home-x\)[\s\S]*var\(--swole-home-y\)[\s\S]*var\(--swole-home-scale\)/,
+    "the power-up must return to the measured sidebar home position",
+  );
+  for (const waypoint of [
+    "--swole-sweep-left-x",
+    "--swole-sweep-right-x",
+    "--swole-catch-anchor-x",
+    "--swole-throw-x",
+  ]) {
+    assert.match(roam, new RegExp(waypoint));
+  }
+  assert.match(
+    roam,
+    /100%\s*\{[\s\S]*var\(--swole-home-x\)[\s\S]*var\(--swole-home-y\)[\s\S]*var\(--swole-home-scale\)/,
+    "roaming Swole must return to the measured sidebar home position",
+  );
+  assert.match(bearcat, /window\.addEventListener\("resize", updateLayout\)/);
+  assert.match(bearcat, /document\.addEventListener\("fullscreenchange", updateLayout\)/);
+  assert.match(bearcat, /new ResizeObserver\(updateLayout\)/);
+
   assert.match(
     styles,
-    /\.board-shell\.motion-off \.group-star-bearcat__drops,[\s\S]*\.board-shell\.motion-off \.beary-stage-fanfare,[\s\S]*\.board-shell\.motion-off \.swole-power-aura,[\s\S]*\.board-shell\.motion-off \.swole-star-flight\s*\{\s*display:\s*none !important/,
+    /\.swole-screen-scene\.motion-off\s*\{\s*display:\s*none !important/,
+    "the body portal needs its own motion-off guard because it is outside the board shell",
   );
   assert.match(
     styles,
@@ -457,10 +544,14 @@ test("fanfare, Swole arrival and Swole action have guarded CSS motion and a moti
   );
   assert.match(
     styles,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.board-shell\.motion-on \.group-star-bearcat\.is-swole-action \.group-star-bearcat__figure--shown \.group-star-bearcat__art[\s\S]*animation:\s*swoleJumpCatchThrow[^;]*!important/,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.swole-screen-scene\.motion-on \.swole-screen-scene__figure--arrival[\s\S]*animation:\s*swoleScreenPowerUp[^;]*!important/,
   );
   assert.match(
     styles,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.board-shell\.motion-on \.swole-star-flight i[\s\S]*animation:\s*swoleStarCatchThrow[^;]*!important/,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.swole-screen-scene\.motion-on \.swole-screen-scene__figure--action[\s\S]*animation:\s*swoleScreenRoam[^;]*!important/,
+  );
+  assert.match(
+    styles,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.swole-screen-scene\.motion-on \.swole-star-flight i[\s\S]*animation:\s*swoleStarCatchThrow[^;]*!important/,
   );
 });

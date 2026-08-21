@@ -47,8 +47,8 @@ export const BEARY_SEQUENCE_TIMING = {
   dropStaggerMs: 95,
   feedingMs: 3050,
   fanfareMs: 1350,
-  swoleArrivalMs: 2700,
-  swoleActionMs: 3100,
+  swoleArrivalMs: 3250,
+  swoleActionMs: 4000,
 } as const;
 
 export function validBearyThresholds(value: unknown): value is BearyThresholds {

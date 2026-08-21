@@ -2,13 +2,13 @@
 
 import Image from "next/image";
 import type { AnimationEvent, CSSProperties } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { BearyAnimationState } from "./beary-animation";
 import type { BearyThresholds } from "./beary-thresholds";
 import {
   BEARY_STAGE_LABELS,
   BEARY_STAGE_VISUALS,
-  SWOLE_CATCH_POSE,
   bearyStageProgressFor,
   type BearyStage,
 } from "./beary-stages";
@@ -36,6 +36,24 @@ type ThrowPath = {
   delay: number;
 };
 
+type SwoleScreenLayout = {
+  homeX: number;
+  homeY: number;
+  homeScale: number;
+  catchAnchorX: number;
+  catchAnchorY: number;
+  catchMouthX: number;
+  catchMouthY: number;
+  screenScale: number;
+  sweepLeftX: number;
+  sweepLeftY: number;
+  sweepRightX: number;
+  sweepRightY: number;
+  throwX: number;
+  throwY: number;
+  paths: ThrowPath[];
+};
+
 const BEARY_IMAGE_DIMENSIONS: Record<BearyStage, {
   closed: { width: number; height: number };
   open: { width: number; height: number };
@@ -47,6 +65,12 @@ const BEARY_IMAGE_DIMENSIONS: Record<BearyStage, {
   adult: { closed: { width: 1024, height: 1536 }, open: { width: 1024, height: 1536 } },
   swole: { closed: { width: 1312, height: 1199 }, open: { width: 1305, height: 1205 } },
 };
+
+const subscribeToClient = () => () => undefined;
+
+function clamp(value: number, minimum: number, maximum: number) {
+  return Math.min(maximum, Math.max(minimum, value));
+}
 
 function stageGrowth(stage: BearyStage, total: number, thresholds: BearyThresholds) {
   const progress = bearyStageProgressFor(stage, total, thresholds);
@@ -111,6 +135,65 @@ function BearyFigure({
   );
 }
 
+function SwoleScreenFigure({
+  mode,
+  phaseToken,
+  layout,
+  onAnimationEnd,
+}: {
+  mode: "arrival" | "action";
+  phaseToken: number;
+  layout: SwoleScreenLayout;
+  onAnimationEnd: (event: AnimationEvent<HTMLSpanElement>) => void;
+}) {
+  const dimensions = BEARY_IMAGE_DIMENSIONS.swole;
+  return (
+    <span
+      className={`swole-screen-scene__figure swole-screen-scene__figure--${mode}`}
+      style={{
+        "--swole-home-x": `${layout.homeX}px`,
+        "--swole-home-y": `${layout.homeY}px`,
+        "--swole-home-scale": layout.homeScale,
+        "--swole-catch-anchor-x": `${layout.catchAnchorX}px`,
+        "--swole-catch-anchor-y": `${layout.catchAnchorY}px`,
+        "--swole-screen-scale": layout.screenScale,
+        "--swole-sweep-left-x": `${layout.sweepLeftX}px`,
+        "--swole-sweep-left-y": `${layout.sweepLeftY}px`,
+        "--swole-sweep-right-x": `${layout.sweepRightX}px`,
+        "--swole-sweep-right-y": `${layout.sweepRightY}px`,
+        "--swole-throw-x": `${layout.throwX}px`,
+        "--swole-throw-y": `${layout.throwY}px`,
+        "--bearcat-frame-scale": BEARY_STAGE_VISUALS.swole.frameScale,
+      } as CSSProperties}
+      onAnimationEnd={onAnimationEnd}
+      key={`screen-${mode}-${phaseToken}`}
+    >
+      <span className="swole-screen-scene__art">
+        <Image
+          className="swole-screen-scene__frame swole-screen-scene__frame--closed"
+          src="/beary-swole-closed.png"
+          width={dimensions.closed.width}
+          height={dimensions.closed.height}
+          alt=""
+          draggable="false"
+          priority
+          unoptimized
+        />
+        <Image
+          className="swole-screen-scene__frame swole-screen-scene__frame--open"
+          src="/beary-swole-open.png"
+          width={dimensions.open.width}
+          height={dimensions.open.height}
+          alt=""
+          draggable="false"
+          priority
+          unoptimized
+        />
+      </span>
+    </span>
+  );
+}
+
 export function GroupStarBearcat({
   actualTotal,
   thresholds,
@@ -122,7 +205,8 @@ export function GroupStarBearcat({
 }: GroupStarBearcatProps) {
   const safeTotal = Math.max(0, Math.floor(actualTotal));
   const stageRef = useRef<HTMLDivElement>(null);
-  const [throwPaths, setThrowPaths] = useState<ThrowPath[]>([]);
+  const [swoleLayout, setSwoleLayout] = useState<SwoleScreenLayout | null>(null);
+  const portalReady = useSyncExternalStore(subscribeToClient, () => true, () => false);
   const shownStage = presentation.shownStage;
   const incomingStage = presentation.incomingStage;
   const visualTotal = presentation.phase === "idle"
@@ -139,62 +223,129 @@ export function GroupStarBearcat({
   const visibleDrops = presentation.phase === "feeding" ? presentation.feedCount : 0;
   const isSwoleArrival = presentation.phase === "fanfare" && incomingStage === "swole";
   const isSwoleAction = presentation.phase === "swole-action";
+  const showSwoleScreen = motionEnabled && (isSwoleArrival || isSwoleAction);
   const progressValue = shownStage === "swole"
     ? thresholds.swole
     : Math.min(progress.goal, Math.max(progress.start, visualTotal));
 
   useLayoutEffect(() => {
-    if (!isSwoleAction || !motionEnabled || !stageRef.current) {
-      setThrowPaths((current) => current.length > 0 ? [] : current);
+    const stageNode = stageRef.current;
+    if (!showSwoleScreen || !stageNode) {
+      setSwoleLayout((current) => current === null ? current : null);
       return;
     }
 
-    const stageRect = stageRef.current.getBoundingClientRect();
-    const catchX = stageRect.left + stageRect.width / 2 + shownVisual.sceneOffsetX + mouthX + SWOLE_CATCH_POSE.mouthOffsetX;
-    const catchY = stageRect.top + mouthY + SWOLE_CATCH_POSE.mouthOffsetY;
-    const expandedTargets = presentation.activeTargets.flatMap(({ id, delta }) =>
-      Array.from({ length: Math.min(Math.max(0, delta), 6) }, () => id),
-    ).slice(0, 6);
-    const targetIds: Array<number | null> = expandedTargets.length > 0
-      ? expandedTargets
-      : Array.from({ length: Math.min(Math.max(1, presentation.feedCount), 6) }, () => null);
-    const boardRect = document.querySelector<HTMLElement>(".scoreboard")?.getBoundingClientRect();
-
-    setThrowPaths(targetIds.map((classroomId, index) => {
-      const targetNode = classroomId === null
-        ? null
-        : document.querySelector<HTMLElement>(
-          `[data-classroom-id="${classroomId}"] [data-star-target]`,
+    const updateLayout = () => {
+      const stageRect = stageNode.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = document.documentElement.clientHeight;
+      const swoleVisual = BEARY_STAGE_VISUALS.swole;
+      const homeScale = stageGrowth("swole", presentation.cycleTargetTotal, thresholds);
+      const homeX = stageRect.left + stageRect.width / 2 + swoleVisual.sceneOffsetX;
+      const homeY = stageRect.bottom;
+      const screenScale = clamp(
+        Math.min(viewportWidth / 400, viewportHeight / 230),
+        1.75,
+        3.4,
+      );
+      const catchMouthX = viewportWidth * 0.5;
+      const catchMouthY = viewportHeight * (viewportWidth < 600 ? 0.28 : 0.25);
+      const catchAnchorX = catchMouthX - swoleVisual.mouthOffsetX * screenScale;
+      const catchAnchorY = catchMouthY + swoleVisual.mouthDistanceFromBottom * screenScale;
+      const expandedTargets = isSwoleAction
+        ? presentation.activeTargets.flatMap(({ id, delta }) =>
+          Array.from({ length: Math.min(Math.max(0, delta), 6) }, () => id),
+        ).slice(0, 6)
+        : [];
+      const targetIds: Array<number | null> = expandedTargets.length > 0
+        ? expandedTargets
+        : isSwoleAction
+          ? Array.from({ length: Math.min(Math.max(1, presentation.feedCount), 6) }, () => null)
+          : [];
+      const boardNode = document.querySelector<HTMLElement>(".scoreboard");
+      const boardRect = boardNode?.getBoundingClientRect();
+      const targets = targetIds.map((classroomId, index) => {
+        const targetNode = classroomId === null
+          ? null
+          : document.querySelector<HTMLElement>(
+            `[data-classroom-id="${classroomId}"] [data-star-target]`,
+          );
+        const targetRect = targetNode?.getBoundingClientRect();
+        const fallbackX = boardRect
+          ? boardRect.left + boardRect.width * (0.18 + (index % 4) * 0.2)
+          : viewportWidth * (0.2 + (index % 4) * 0.2);
+        const fallbackY = boardRect
+          ? boardRect.top + boardRect.height * 0.78
+          : viewportHeight * 0.76;
+        const targetX = clamp(
+          targetRect ? targetRect.left + targetRect.width / 2 : fallbackX,
+          34,
+          viewportWidth - 34,
         );
-      const targetRect = targetNode?.getBoundingClientRect();
-      const fallbackX = boardRect
-        ? boardRect.left + boardRect.width * (0.18 + (index % 4) * 0.2)
-        : Math.max(60, catchX - 360 + index * 55);
-      const fallbackY = boardRect
-        ? boardRect.top + boardRect.height * 0.78
-        : catchY + 80;
-      return {
-        id: `${presentation.phaseToken}-${classroomId ?? "board"}-${index}`,
-        startX: catchX + ((index * 37) % 90) - 45,
-        startY: Math.max(-72, stageRect.top - 110 - (index % 3) * 28),
-        catchX,
-        catchY,
-        arcX: (catchX + (targetRect ? targetRect.left + targetRect.width / 2 : fallbackX)) / 2,
-        arcY: (catchY + (targetRect ? targetRect.top + targetRect.height / 2 : fallbackY)) / 2 - 120,
-        targetX: targetRect ? targetRect.left + targetRect.width / 2 : fallbackX,
-        targetY: targetRect ? targetRect.top + targetRect.height / 2 : fallbackY,
-        delay: index * 90,
-      };
-    }));
+        const targetY = clamp(
+          targetRect ? targetRect.top + targetRect.height / 2 : fallbackY,
+          34,
+          viewportHeight - 34,
+        );
+        return {
+          id: `${presentation.phaseToken}-${classroomId ?? "board"}-${index}`,
+          startX: viewportWidth * ([0.08, 0.9, 0.22, 0.76, 0.4, 0.62][index] ?? 0.5),
+          startY: index % 2 === 0 ? -54 : viewportHeight * 0.06,
+          catchX: catchMouthX,
+          catchY: catchMouthY,
+          arcX: (catchMouthX + targetX) / 2,
+          arcY: (catchMouthY + targetY) / 2 - Math.min(150, viewportHeight * 0.18),
+          targetX,
+          targetY,
+          delay: 0,
+        };
+      });
+      const targetCenterX = targets.length > 0
+        ? targets.reduce((sum, target) => sum + target.targetX, 0) / targets.length
+        : viewportWidth * 0.68;
+
+      setSwoleLayout({
+        homeX,
+        homeY,
+        homeScale,
+        catchAnchorX,
+        catchAnchorY,
+        catchMouthX,
+        catchMouthY,
+        screenScale,
+        sweepLeftX: viewportWidth * 0.12,
+        sweepLeftY: viewportHeight * 0.88,
+        sweepRightX: viewportWidth * 0.88,
+        sweepRightY: viewportHeight * 0.7,
+        throwX: clamp(targetCenterX, viewportWidth * 0.18, viewportWidth * 0.82),
+        throwY: viewportHeight * 0.78,
+        paths: targets,
+      });
+    };
+
+    updateLayout();
+    const resizeObserver = typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(updateLayout);
+    resizeObserver?.observe(stageNode);
+    const boardNode = document.querySelector<HTMLElement>(".scoreboard");
+    if (boardNode) resizeObserver?.observe(boardNode);
+    window.addEventListener("resize", updateLayout);
+    document.addEventListener("fullscreenchange", updateLayout);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", updateLayout);
+      document.removeEventListener("fullscreenchange", updateLayout);
+    };
   }, [
+    isSwoleArrival,
     isSwoleAction,
-    motionEnabled,
-    mouthX,
-    mouthY,
     presentation.activeTargets,
+    presentation.cycleTargetTotal,
     presentation.feedCount,
     presentation.phaseToken,
-    shownVisual.sceneOffsetX,
+    showSwoleScreen,
+    thresholds,
   ]);
 
   const classes = [
@@ -220,9 +371,9 @@ export function GroupStarBearcat({
     if (event.target !== event.currentTarget) return;
     if (event.animationName === "bearcatNibble") {
       onFeedAnimationEnd(presentation.phaseToken);
-    } else if (event.animationName === "bearyStageArrive" || event.animationName === "swolePowerUp") {
+    } else if (event.animationName === "bearyStageArrive" || event.animationName === "swoleScreenPowerUp") {
       onFanfareAnimationEnd(presentation.phaseToken);
-    } else if (event.animationName === "swoleJumpCatchThrow") {
+    } else if (event.animationName === "swoleScreenRoam") {
       onSwoleActionAnimationEnd(presentation.phaseToken);
     }
   }
@@ -270,7 +421,7 @@ export function GroupStarBearcat({
             phaseToken={presentation.phaseToken}
             onAnimationEnd={handleFigureAnimation}
           />
-          {presentation.phase === "fanfare" && incomingStage ? (
+          {presentation.phase === "fanfare" && incomingStage && !isSwoleArrival ? (
             <BearyFigure
               stage={incomingStage}
               total={presentation.cycleTargetTotal}
@@ -288,7 +439,7 @@ export function GroupStarBearcat({
           </span>
         ) : null}
 
-        {presentation.phase === "fanfare" && incomingStageLabel ? (
+        {presentation.phase === "fanfare" && incomingStageLabel && !isSwoleArrival ? (
           <span className="beary-stage-fanfare" key={`fanfare-${presentation.phaseToken}`}>
             <span className="beary-stage-fanfare__rays" />
             <span className="beary-stage-fanfare__bits">
@@ -298,34 +449,54 @@ export function GroupStarBearcat({
           </span>
         ) : null}
 
-        {isSwoleArrival ? (
-          <span className="swole-power-aura">
-            <i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i>
-          </span>
-        ) : null}
       </div>
 
-      {isSwoleAction && throwPaths.length > 0 ? (
-        <div className="swole-star-flight" aria-hidden="true">
-          {throwPaths.map((path) => (
-            <i
-              style={{
-                "--swole-start-x": `${path.startX}px`,
-                "--swole-start-y": `${path.startY}px`,
-                "--swole-catch-x": `${path.catchX}px`,
-                "--swole-catch-y": `${path.catchY}px`,
-                "--swole-arc-x": `${path.arcX}px`,
-                "--swole-arc-y": `${path.arcY}px`,
-                "--swole-target-x": `${path.targetX}px`,
-                "--swole-target-y": `${path.targetY}px`,
-                "--swole-flight-delay": `${path.delay}ms`,
-              } as CSSProperties}
-              key={path.id}
-            >
-              ⭐
-            </i>
-          ))}
-        </div>
+      {portalReady && showSwoleScreen && swoleLayout ? createPortal(
+        <div
+          className={`swole-screen-scene swole-screen-scene--${isSwoleArrival ? "arrival" : "action"} ${motionEnabled ? "motion-on" : "motion-off"}`}
+          data-swole-screen-mode={isSwoleArrival ? "arrival" : "action"}
+          data-swole-screen-token={presentation.phaseToken}
+          aria-hidden="true"
+        >
+          <span className="swole-screen-scene__backdrop" />
+          <span className="swole-screen-scene__rays" />
+          <span className="swole-screen-scene__shockwaves"><i /><i /><i /></span>
+          <span className="swole-screen-scene__bolts">
+            <i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i><i>ϟ</i>
+          </span>
+          <SwoleScreenFigure
+            mode={isSwoleArrival ? "arrival" : "action"}
+            phaseToken={presentation.phaseToken}
+            layout={swoleLayout}
+            onAnimationEnd={handleFigureAnimation}
+          />
+          {isSwoleArrival ? (
+            <strong className="swole-screen-scene__title">Swole Beary unlocked!</strong>
+          ) : null}
+          {isSwoleAction && swoleLayout.paths.length > 0 ? (
+            <div className="swole-star-flight">
+              {swoleLayout.paths.map((path) => (
+                <i
+                  style={{
+                    "--swole-start-x": `${path.startX}px`,
+                    "--swole-start-y": `${path.startY}px`,
+                    "--swole-catch-x": `${path.catchX}px`,
+                    "--swole-catch-y": `${path.catchY}px`,
+                    "--swole-arc-x": `${path.arcX}px`,
+                    "--swole-arc-y": `${path.arcY}px`,
+                    "--swole-target-x": `${path.targetX}px`,
+                    "--swole-target-y": `${path.targetY}px`,
+                    "--swole-flight-delay": `${path.delay}ms`,
+                  } as CSSProperties}
+                  key={path.id}
+                >
+                  ⭐
+                </i>
+              ))}
+            </div>
+          ) : null}
+        </div>,
+        document.body,
       ) : null}
 
       <div className="group-star-bearcat__level" aria-hidden="true">
