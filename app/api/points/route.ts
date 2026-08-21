@@ -1,0 +1,32 @@
+import { ApiError, jsonResponse, readJsonObject, routeError } from "@/lib/server/api";
+import { requireTeacher } from "@/lib/server/auth";
+import {
+  awardPoints,
+  MAX_CLASSROOMS,
+  validClassId,
+} from "@/lib/server/lunch-stars";
+
+export async function POST(request: Request) {
+  try {
+    await requireTeacher(request);
+    const body = await readJsonObject(request);
+    if (!Array.isArray(body.classIds)) {
+      throw new ApiError(400, "Choose at least one class.");
+    }
+    if (body.classIds.length < 1 || body.classIds.length > MAX_CLASSROOMS) {
+      throw new ApiError(
+        400,
+        `Choose between one and ${MAX_CLASSROOMS} classes.`,
+      );
+    }
+
+    const classIds = body.classIds.map(validClassId);
+    if (new Set(classIds).size !== classIds.length) {
+      throw new ApiError(400, "Each class can only receive one point per award.");
+    }
+
+    return jsonResponse(await awardPoints(classIds), 201);
+  } catch (error) {
+    return routeError(error, "award points");
+  }
+}
