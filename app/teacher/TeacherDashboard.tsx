@@ -945,7 +945,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       setMessage(
         justAwarded.length === 1
           ? `One star for ${justAwarded[0].name}!`
-          : `One star each for ${justAwarded.length} classrooms!`,
+          : "",
       );
       setSelectedIds(new Set());
       announceLunchStarsChange("points-awarded", justAwarded.map((classroom) => classroom.id));
@@ -1178,34 +1178,27 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           )}
 
           <div className="award-dock">
-            <div className="award-dock__selection" aria-live="polite">
-              <strong>
-                {selectedIds.size === 0
-                  ? "Pick a classroom above"
-                  : selectedIds.size === 1
-                    ? "Selected classroom"
-                    : "Selected classrooms"}
-              </strong>
-              {selectedClasses.length > 0 ? (
-                <div className="award-dock__picks">
-                  {selectedClasses.map((classroom) => (
-                    <span
-                      role="img"
-                      aria-label={`${classroom.name} selected`}
-                      title={classroom.name}
-                      style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
-                      key={classroom.id}
-                    >
-                      <span className={`shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-                        <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
-                      </span>
+            {selectedClasses.length > 0 ? (
+              <div
+                className="award-dock__picks"
+                role="group"
+                aria-label="Selected classrooms"
+              >
+                {selectedClasses.map((classroom) => (
+                  <span
+                    role="img"
+                    aria-label={`${classroom.name} selected`}
+                    title={classroom.name}
+                    style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
+                    key={classroom.id}
+                  >
+                    <span className={`shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
+                      <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
                     </span>
-                  ))}
-                </div>
-              ) : (
-                <small>Tap one or more teachers to choose them.</small>
-              )}
-            </div>
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <div className="award-dock__actions">
               <button
                 className="award-button"

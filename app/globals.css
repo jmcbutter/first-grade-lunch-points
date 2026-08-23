@@ -1964,32 +1964,12 @@ p {
   backdrop-filter: blur(12px);
 }
 
-.award-dock__selection {
-  display: grid;
-  min-height: 76px;
-  align-content: center;
-  gap: 8px;
-  padding: 13px;
-  border: 2px solid var(--palette-silver);
-  border-radius: 16px;
-  background: var(--palette-silver-soft);
-}
-
-.award-dock__selection strong {
-  font-family: var(--font-round);
-  font-size: 1.02rem;
-}
-
-.award-dock__selection > small {
-  color: var(--muted);
-  font-size: 0.82rem;
-  font-weight: 750;
-}
-
 .award-dock__picks {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+  padding: 2px 4px 3px;
 }
 
 .award-dock__picks > span {
@@ -7396,18 +7376,9 @@ body {
     border-radius: 18px;
   }
 
-  .award-dock__selection {
-    min-height: 0;
-    gap: 6px;
-    padding: 9px;
-  }
-
-  .award-dock__selection strong {
-    font-size: 0.9rem;
-  }
-
   .award-dock__picks {
     gap: 6px;
+    padding-block: 0 2px;
   }
 
   .award-dock__picks > span {

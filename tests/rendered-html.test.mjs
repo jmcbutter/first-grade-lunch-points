@@ -716,7 +716,7 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
 
   assert.doesNotMatch(
     teacher,
-    /Fast lunchtime scoring|Who earned a star\?|Tap one or more classroom friends/,
+    /Fast lunchtime scoring|Who earned a star\?|Tap one or more classroom friends|Pick a classroom above|Tap one or more teachers to choose them|One star each for/,
   );
   assert.match(teacher, /className="end-lunch-button"/);
   assert.match(teacher, /const \[isConfirmingEndLunch, setIsConfirmingEndLunch\] = useState\(false\)/);
@@ -728,12 +728,13 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
   assert.doesNotMatch(teacher, /step-badge|panel-heading|Clear picks/);
   assert.doesNotMatch(teacher, /is now on the kid board/);
   assert.match(teacher, /className="award-dock__picks"/);
+  assert.doesNotMatch(teacher, /className="award-dock__selection"/);
   assert.match(teacher, /aria-label=\{`\$\{classroom\.name\} selected`\}/);
   assert.doesNotMatch(teacher, /award-dock__picks[\s\S]{0,700}<b>\{classroom\.name\}<\/b>/);
   assert.match(styles, /\.award-dock__picks > span\s*\{[^}]*flex:\s*0 0 48px/);
-  const selectedAt = teacher.indexOf('className="award-dock__selection"');
+  const selectedAt = teacher.indexOf('className="award-dock__picks"');
   const giveStarAt = teacher.indexOf('className="award-button"', selectedAt);
-  assert.ok(selectedAt >= 0 && giveStarAt > selectedAt, "selected classrooms should appear above Give star");
+  assert.ok(selectedAt >= 0 && giveStarAt > selectedAt, "selected classroom avatars should appear above Give star");
   const awardDockStart = teacher.indexOf('<div className="award-dock">');
   const utilityActionsStart = teacher.indexOf('<div className="award-panel__utility-actions">');
   const endLunchButton = teacher.indexOf('className="end-lunch-button"', awardDockStart);
