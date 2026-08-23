@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "lunch-stars",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "7db96a03-4251-4350-abca-d825c5d07928",
       "migrations_dir": "./drizzle"
     }
   ]
