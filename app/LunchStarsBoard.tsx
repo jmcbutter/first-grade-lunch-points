@@ -36,6 +36,15 @@ import {
   type BearyAnimationState,
 } from "./beary-animation";
 import { classroomAccentColor } from "./classroom-visuals";
+import {
+  lunchCeremonyEffectiveRevealAt,
+  lunchCeremonyQuestionDelay,
+} from "./lunch-end-timing";
+import {
+  DEFAULT_LUNCH_GROUP_ID,
+  isLunchGroupId,
+  LUNCH_GROUPS,
+} from "./lunch-groups";
 
 const timeframeOptions: Array<{
   id: Timeframe;
@@ -45,11 +54,10 @@ const timeframeOptions: Array<{
   pictureCount: number;
 }> = [
   { id: "today", icon: "☀️", label: "Today", pictureIcon: "🍽️", pictureCount: 1 },
-  { id: "week", icon: "🗓️", label: "5 lunches", pictureIcon: "🍽️", pictureCount: 5 },
-  { id: "month", icon: "🌙", label: "This month", pictureIcon: "🧺", pictureCount: 5 },
+  { id: "week", icon: "🗓️", label: "This week", pictureIcon: "🍽️", pictureCount: 5 },
 ];
 
-type ScoreSnapshot = Pick<LunchClass, "today" | "week" | "month">;
+type ScoreSnapshot = Pick<LunchClass, "today" | "week">;
 
 type StarCelebration = {
   nonce: number;
@@ -61,6 +69,12 @@ type RowFallbackAnimation = {
   node: HTMLElement;
   raf: number;
   timer: number | null;
+};
+
+type LunchEndCeremonyState = {
+  triggeredAt: string;
+  phase: "question" | "winners";
+  winners: LunchClass[];
 };
 
 function formattedToday() {
@@ -76,13 +90,38 @@ function parseLeaderboard(value: unknown): LeaderboardPayload | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Partial<LeaderboardPayload>;
   if (!Array.isArray(candidate.classes)) return null;
+  const activeLunchGroupId = isLunchGroupId(candidate.activeLunchGroupId)
+    ? candidate.activeLunchGroupId
+    : DEFAULT_LUNCH_GROUP_ID;
   const schoolTotalToday = candidate.schoolTotalToday
     ?? candidate.classes.reduce((sum, classroom) => sum + classroom.today, 0);
   const progressCandidate = candidate.bearyProgress as Partial<LeaderboardPayload["bearyProgress"]> | undefined;
+  const ceremonyCandidate = candidate.lunchCeremony as Partial<NonNullable<LeaderboardPayload["lunchCeremony"]>> | null | undefined;
+  const ceremonyTimes = ceremonyCandidate
+    ? [ceremonyCandidate.triggeredAt, ceremonyCandidate.revealAt, ceremonyCandidate.endsAt]
+    : [];
+  const lunchCeremony = ceremonyCandidate
+    && ceremonyTimes.every((timestamp) => typeof timestamp === "string" && Number.isFinite(Date.parse(timestamp)))
+    && Array.isArray(ceremonyCandidate.winnerClassIds)
+    && ceremonyCandidate.winnerClassIds.length > 0
+    && ceremonyCandidate.winnerClassIds.every((id) => Number.isSafeInteger(id) && Number(id) > 0)
+    ? {
+        triggeredAt: ceremonyCandidate.triggeredAt!,
+        revealAt: ceremonyCandidate.revealAt!,
+        endsAt: ceremonyCandidate.endsAt!,
+        winnerClassIds: ceremonyCandidate.winnerClassIds.map(Number),
+      }
+    : null;
   return {
-    classes: candidate.classes,
+    classes: candidate.classes.map((classroom) => ({
+      ...classroom,
+      lunchGroupId: Number(classroom.lunchGroupId ?? activeLunchGroupId),
+    })),
+    lunchGroups: LUNCH_GROUPS.map((group) => ({ ...group })),
+    activeLunchGroupId,
     updatedAt: candidate.updatedAt ?? new Date().toISOString(),
     schoolTotalToday,
+    lunchCeremony,
     bearyThresholds: normalizeBearyThresholds(candidate.bearyThresholds),
     bearyProgress: {
       dayStartStage: isBearyStage(progressCandidate?.dayStartStage)
@@ -142,35 +181,30 @@ function metricFor(classroom: LunchClass, timeframe: Timeframe) {
   return classroom[timeframe];
 }
 
-function StopStarPicture({ points }: { points: number }) {
-  const safePoints = Math.max(0, Math.floor(points));
-
-  return (
-    <span className="lunch-stop__free-stars" aria-hidden="true">
-      {Array.from({ length: safePoints }, (_, starIndex) => <i key={starIndex}>★</i>)}
-    </span>
-  );
-}
-
-function TodayBoard({
+function VerticalLeaderboard({
   classes,
+  timeframe,
   celebrationDeltas,
   celebrationKey,
   registerRow,
 }: {
   classes: LunchClass[];
+  timeframe: Timeframe;
   celebrationDeltas: Map<number, number>;
   celebrationKey: number;
   registerRow: (id: number, node: HTMLElement | null) => void;
 }) {
-  const maxScore = Math.max(...classes.map((classroom) => classroom.today), 0);
+  const isToday = timeframe === "today";
+  const periodLabel = isToday ? "today" : "this week";
+  const maxScore = Math.max(...classes.map((classroom) => metricFor(classroom, timeframe)), 0);
   const ranks = new Map<number, number>();
   let denseRank = 0;
   let priorScore: number | null = null;
   classes.forEach((classroom) => {
-    if (classroom.today !== priorScore) denseRank += 1;
+    const score = metricFor(classroom, timeframe);
+    if (score !== priorScore) denseRank += 1;
     ranks.set(classroom.id, denseRank);
-    priorScore = classroom.today;
+    priorScore = score;
   });
 
   return (
@@ -179,10 +213,11 @@ function TodayBoard({
       style={{ "--lane-count": classes.length } as React.CSSProperties}
       data-density={classes.length <= 6 ? "roomy" : classes.length <= 8 ? "medium" : "crowded"}
       role="list"
-      aria-label="Today’s vertical classroom star leaderboard"
+      aria-label={`${isToday ? "Today’s" : "This week’s"} vertical classroom star leaderboard`}
     >
       {classes.map((classroom) => {
-        const tiedForLead = maxScore > 0 && classroom.today === maxScore;
+        const score = metricFor(classroom, timeframe);
+        const tiedForLead = maxScore > 0 && score === maxScore;
         const awardDelta = celebrationDeltas.get(classroom.id) ?? 0;
         const isCelebrating = awardDelta > 0;
         return (
@@ -198,16 +233,16 @@ function TodayBoard({
             key={classroom.id}
           >
             {tiedForLead ? (
-              <span className="leaderboard-lane__rank is-leading" aria-label="Leading today">👑</span>
+              <span className="leaderboard-lane__rank is-leading" aria-label={`Leading ${periodLabel}`}>👑</span>
             ) : (
               <span className="sr-only">Position {ranks.get(classroom.id)}</span>
             )}
             <StarTower
-              count={classroom.today}
+              count={score}
               scaleCount={maxScore}
               awardDelta={awardDelta}
               celebrationKey={celebrationKey + classroom.id}
-              label={`${classroom.today} lunchtime ${classroom.today === 1 ? "star" : "stars"} today`}
+              label={`${score} lunchtime ${score === 1 ? "star" : "stars"} ${periodLabel}`}
             />
             <div className="leaderboard-lane__class">
               <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} data-star-target aria-hidden="true">
@@ -224,74 +259,56 @@ function TodayBoard({
   );
 }
 
-function JourneyBoard({
-  classes,
-  timeframe,
-  celebrationDeltas,
-  registerRow,
+function LunchEndCeremony({
+  ceremony,
+  motionEnabled,
+  onDismiss,
 }: {
-  classes: LunchClass[];
-  timeframe: Exclude<Timeframe, "today">;
-  celebrationDeltas: Map<number, number>;
-  registerRow: (id: number, node: HTMLElement | null) => void;
+  ceremony: LunchEndCeremonyState;
+  motionEnabled: boolean;
+  onDismiss: () => void;
 }) {
-  const isWeek = timeframe === "week";
-
   return (
-    <div className="journey-board" role="list" aria-label={`${isWeek ? "Weekly" : "Monthly"} classroom totals`}>
-      {classes.map((classroom) => {
-        const trail = isWeek ? classroom.daily ?? [] : classroom.weekly ?? [];
-        const fallbackLength = 5;
-        const normalizedTrail = Array.from({ length: Math.max(fallbackLength, trail.length) }, (_, index) =>
-          trail[index] ?? { label: `${index + 1}`, points: 0 },
-        );
-
-        return (
-          <article
-            className={`journey-row${celebrationDeltas.has(classroom.id) ? " is-new-star" : ""}`}
-            style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
-            role="listitem"
-            data-classroom-id={classroom.id}
-            ref={(node) => registerRow(classroom.id, node)}
-            key={classroom.id}
-          >
-            <div className={`journey-row__mascot shape-${classroom.shape ?? "circle"}`} data-star-target aria-hidden="true">
-              <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
-            </div>
-            <div className="journey-row__identity">
-              <h2>{classroom.name}</h2>
-              <span>{isWeek ? "Five lunch stops" : "Weeks on the path"}</span>
-            </div>
-            <div className="lunch-path" role="list" aria-label={`${classroom.name} ${isWeek ? "daily" : "weekly"} star totals`}>
-              {normalizedTrail.map((stop, index) => (
-                <div
-                  className={`lunch-stop${stop.points > 0 ? " lunch-stop--filled" : ""}`}
-                  role="listitem"
-                  aria-label={`${stop.label}: ${stop.points} ${stop.points === 1 ? "star" : "stars"}`}
-                  key={`${stop.label}-${index}`}
-                >
-                  <span className="lunch-stop__icon" aria-hidden="true">{isWeek ? "🍽️" : "🧺"}</span>
-                  <StopStarPicture points={stop.points} />
-                  <span className="lunch-stop__label" aria-hidden="true">{stop.label}</span>
+    <section
+      className={`lunch-end-ceremony lunch-end-ceremony--${ceremony.phase} ${motionEnabled ? "motion-on" : "motion-off"}`}
+      role="status"
+      aria-live="assertive"
+      aria-label="End Lunch celebration"
+    >
+      <button className="lunch-end-ceremony__close" type="button" onClick={onDismiss}>
+        Close
+      </button>
+      <div className="lunch-end-ceremony__burst" aria-hidden="true">
+        {Array.from({ length: 18 }, (_, index) => <i key={index}>{index % 3 === 0 ? "🐾" : "★"}</i>)}
+      </div>
+      {ceremony.phase === "question" ? (
+        <div className="lunch-end-ceremony__question">
+          <span>End of Lunch</span>
+          <h2>Who Are Today&apos;s Lunch Stars?</h2>
+        </div>
+      ) : (
+        <div className="lunch-end-ceremony__reveal">
+          <div className="lunch-end-ceremony__winners">
+            {ceremony.winners.map((classroom, index) => (
+              <article
+                className="lunch-end-ceremony__winner"
+                style={{
+                  "--class-color": classroomAccentColor(classroom.id),
+                  "--winner-delay": `${index * 180}ms`,
+                } as React.CSSProperties}
+                key={classroom.id}
+              >
+                <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
+                  <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
                 </div>
-              ))}
-            </div>
-            <div className="journey-total" aria-label={`${metricFor(classroom, timeframe)} stars ${isWeek ? "this week" : "this month"}`}>
-              <span className="journey-total__number" aria-hidden="true">{metricFor(classroom, timeframe)}</span>
-              <span aria-hidden="true">★</span>
-            </div>
-            {celebrationDeltas.has(classroom.id) ? (
-              <span className="award-pop award-pop--journey" aria-hidden="true">
-                {Array.from(
-                  { length: Math.min(celebrationDeltas.get(classroom.id) ?? 0, 4) },
-                  (_, index) => <i key={index}>★</i>,
-                )}
-              </span>
-            ) : null}
-          </article>
-        );
-      })}
-    </div>
+                <h2>{classroom.name}</h2>
+              </article>
+            ))}
+          </div>
+          <p>Give Them a Round of A-PAWS</p>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -299,8 +316,11 @@ export function LunchStarsBoard() {
   const [timeframe, setTimeframe] = useState<Timeframe>("today");
   const [payload, setPayload] = useState<LeaderboardPayload>({
     classes: fallbackClasses,
+    lunchGroups: LUNCH_GROUPS.map((group) => ({ ...group })),
+    activeLunchGroupId: DEFAULT_LUNCH_GROUP_ID,
     updatedAt: "",
     schoolTotalToday: fallbackClasses.reduce((sum, classroom) => sum + classroom.today, 0),
+    lunchCeremony: null,
     bearyThresholds: { ...DEFAULT_BEARY_THRESHOLDS },
     bearyProgress: {
       dayStartStage: "baby",
@@ -324,13 +344,81 @@ export function LunchStarsBoard() {
   const bearyThresholdsRef = useRef(payload.bearyThresholds);
   const bearyTotalRef = useRef(bearyProgressTotal(payload));
   const previousMetrics = useRef<Map<number, ScoreSnapshot>>(new Map());
+  const activeLunchGroupIdRef = useRef<number>(DEFAULT_LUNCH_GROUP_ID);
   const refreshSequence = useRef(0);
   const celebrationTimer = useRef<number | null>(null);
   const [celebration, setCelebration] = useState<StarCelebration | null>(null);
+  const [lunchEndCeremony, setLunchEndCeremony] = useState<LunchEndCeremonyState | null>(null);
   const rowNodes = useRef<Map<number, HTMLElement>>(new Map());
   const previousRowPositions = useRef<Map<number, { top: number; left: number }>>(new Map());
   const rowAnimations = useRef<Map<number, Animation>>(new Map());
   const rowFallbackAnimations = useRef<Map<number, RowFallbackAnimation>>(new Map());
+  const lunchEndRevealTimer = useRef<number | null>(null);
+  const lunchEndCloseTimer = useRef<number | null>(null);
+  const lastLunchEndTrigger = useRef<string | null>(null);
+
+  const clearLunchEndTimers = useCallback(() => {
+    if (lunchEndRevealTimer.current !== null) window.clearTimeout(lunchEndRevealTimer.current);
+    if (lunchEndCloseTimer.current !== null) window.clearTimeout(lunchEndCloseTimer.current);
+    lunchEndRevealTimer.current = null;
+    lunchEndCloseTimer.current = null;
+  }, []);
+
+  const dismissLunchEndCeremony = useCallback(() => {
+    clearLunchEndTimers();
+    setLunchEndCeremony(null);
+  }, [clearLunchEndTimers]);
+
+  const syncLunchEndCeremony = useCallback((
+    ceremony: LeaderboardPayload["lunchCeremony"],
+    classes: LunchClass[],
+  ) => {
+    if (!ceremony) return;
+    const now = Date.now();
+    const revealAt = Date.parse(ceremony.revealAt);
+    const effectiveRevealAt = lunchCeremonyEffectiveRevealAt(
+      Date.parse(ceremony.triggeredAt),
+      revealAt,
+    );
+    const endsAt = Date.parse(ceremony.endsAt);
+    if (lastLunchEndTrigger.current === ceremony.triggeredAt) {
+      if (now >= effectiveRevealAt) {
+        setLunchEndCeremony((current) => current?.triggeredAt === ceremony.triggeredAt
+          && current.phase === "question"
+          ? { ...current, phase: "winners" }
+          : current);
+      }
+      return;
+    }
+    lastLunchEndTrigger.current = ceremony.triggeredAt;
+    if (endsAt <= now) return;
+
+    const winnerIds = new Set(ceremony.winnerClassIds);
+    const winners = classes.filter((classroom) => winnerIds.has(classroom.id));
+    if (winners.length === 0) return;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const showQuestion = motionEnabledRef.current && !prefersReducedMotion && effectiveRevealAt > now;
+
+    clearLunchEndTimers();
+    setLunchEndCeremony({
+      triggeredAt: ceremony.triggeredAt,
+      phase: showQuestion ? "question" : "winners",
+      winners,
+    });
+    if (showQuestion) {
+      const questionDelay = lunchCeremonyQuestionDelay(effectiveRevealAt, now);
+      lunchEndRevealTimer.current = window.setTimeout(() => {
+        setLunchEndCeremony((current) => current?.triggeredAt === ceremony.triggeredAt
+          ? { ...current, phase: "winners" }
+          : current);
+        lunchEndRevealTimer.current = null;
+      }, questionDelay);
+    }
+    lunchEndCloseTimer.current = window.setTimeout(() => {
+      setLunchEndCeremony((current) => current?.triggeredAt === ceremony.triggeredAt ? null : current);
+      lunchEndCloseTimer.current = null;
+    }, endsAt - now);
+  }, [clearLunchEndTimers]);
 
   const registerRow = useCallback((id: number, node: HTMLElement | null) => {
     if (node) rowNodes.current.set(id, node);
@@ -358,7 +446,9 @@ export function LunchStarsBoard() {
       if (!nextPayload) throw new Error("Leaderboard response was incomplete");
       if (requestId !== refreshSequence.current) return;
 
-      const increased = nextPayload.classes
+      const groupChanged = activeLunchGroupIdRef.current
+        !== nextPayload.activeLunchGroupId;
+      const increased = groupChanged ? [] : nextPayload.classes
         .map((classroom) => {
           const previous = previousMetrics.current.get(classroom.id);
           return previous && classroom.today > previous.today
@@ -366,8 +456,10 @@ export function LunchStarsBoard() {
             : null;
         })
         .filter((item): item is { id: number; delta: number } => item !== null);
-      const before = new Map(previousMetrics.current);
-      const hadScoreBaseline = previousMetrics.current.size > 0;
+      const before = groupChanged
+        ? new Map<number, ScoreSnapshot>()
+        : new Map(previousMetrics.current);
+      const hadScoreBaseline = !groupChanged && previousMetrics.current.size > 0;
       const previousSchoolTotal = [...before.values()].reduce(
         (sum, classroom) => sum + classroom.today,
         0,
@@ -377,23 +469,42 @@ export function LunchStarsBoard() {
       previousMetrics.current = new Map(
         nextPayload.classes.map((classroom) => [
           classroom.id,
-          { today: classroom.today, week: classroom.week, month: classroom.month },
+          { today: classroom.today, week: classroom.week },
         ]),
       );
-      captureRowPositions();
+      if (groupChanged) {
+        previousRowPositions.current.clear();
+        if (celebrationTimer.current !== null) {
+          window.clearTimeout(celebrationTimer.current);
+          celebrationTimer.current = null;
+        }
+        setCelebration(null);
+        dismissLunchEndCeremony();
+        lastLunchEndTrigger.current = null;
+      } else {
+        captureRowPositions();
+      }
       setPayload(nextPayload);
+      syncLunchEndCeremony(nextPayload.lunchCeremony, nextPayload.classes);
       bearyThresholdsRef.current = nextPayload.bearyThresholds;
       bearyTotalRef.current = nextBearyTotal;
-      dispatchBearyAnimation({
-        type: "SYNC",
-        total: nextBearyTotal,
-        thresholds: nextPayload.bearyThresholds,
-        animate:
-          hadScoreBaseline &&
-          motionEnabledRef.current &&
-          document.visibilityState === "visible",
-        targets: increased,
-      });
+      activeLunchGroupIdRef.current = nextPayload.activeLunchGroupId;
+      dispatchBearyAnimation(groupChanged
+        ? {
+            type: "SNAP",
+            total: nextBearyTotal,
+            thresholds: nextPayload.bearyThresholds,
+          }
+        : {
+            type: "SYNC",
+            total: nextBearyTotal,
+            thresholds: nextPayload.bearyThresholds,
+            animate:
+              hadScoreBaseline &&
+              motionEnabledRef.current &&
+              document.visibilityState === "visible",
+            targets: increased,
+          });
       setConnection("live");
       if (increased.length > 0) {
         if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
@@ -429,7 +540,7 @@ export function LunchStarsBoard() {
     } finally {
       if (requestId === refreshSequence.current) setTodayLabel(formattedToday());
     }
-  }, [captureRowPositions]);
+  }, [captureRowPositions, dismissLunchEndCeremony, syncLunchEndCeremony]);
 
   useEffect(() => {
     const animations = rowAnimations.current;
@@ -537,6 +648,8 @@ export function LunchStarsBoard() {
     rowFallbackAnimations.current.clear();
   }, [motionEnabled, payload]);
 
+  useEffect(() => () => clearLunchEndTimers(), [clearLunchEndTimers]);
+
   useEffect(() => {
     motionEnabledRef.current = motionEnabled;
   }, [motionEnabled]);
@@ -634,6 +747,9 @@ export function LunchStarsBoard() {
     .map((classroom) => `${classroom.name} now has ${classroom.today} ${classroom.today === 1 ? "star" : "stars"}`)
     .join("; ");
   const sidebarProgress = bearySidebarProgress(payload, bearyAnimation);
+  const activeLunchGroup = payload.lunchGroups.find(
+    (group) => group.id === payload.activeLunchGroupId,
+  ) ?? LUNCH_GROUPS[0];
 
   async function toggleFullscreen() {
     try {
@@ -644,6 +760,19 @@ export function LunchStarsBoard() {
       }
     } catch {
       // Fullscreen can be blocked by the browser; the display still works normally.
+    }
+  }
+
+  function toggleMotion() {
+    const nextMotionEnabled = !motionEnabled;
+    motionEnabledRef.current = nextMotionEnabled;
+    setMotionEnabled(nextMotionEnabled);
+    if (!nextMotionEnabled) {
+      if (lunchEndRevealTimer.current !== null) {
+        window.clearTimeout(lunchEndRevealTimer.current);
+        lunchEndRevealTimer.current = null;
+      }
+      setLunchEndCeremony((current) => current ? { ...current, phase: "winners" } : current);
     }
   }
 
@@ -659,10 +788,8 @@ export function LunchStarsBoard() {
 
       <header className="board-header">
         <a className="brand" href="#scoreboard" aria-label="Lunch Stars home">
-          <span className="brand__sun" aria-hidden="true">☀</span>
           <span>
-            <strong>Lunch Stars</strong>
-            <small>Kind choices shine</small>
+            <strong>{activeLunchGroup.name} Lunch Stars</strong>
           </span>
         </a>
         <div className="board-header__actions">
@@ -678,7 +805,7 @@ export function LunchStarsBoard() {
             className="quiet-button motion-toggle"
             type="button"
             aria-pressed={motionEnabled}
-            onClick={() => setMotionEnabled((enabled) => !enabled)}
+            onClick={toggleMotion}
           >
             <span aria-hidden="true">{motionEnabled ? "✨" : "○"}</span>
             {motionEnabled ? "Celebrations on" : "Celebrations off"}
@@ -692,32 +819,16 @@ export function LunchStarsBoard() {
 
       <section className="projector-stage" aria-labelledby="scoreboard-title">
         <div className="projector-stage__main">
-          <div className="scoreboard-toolbar">
-            <div className="scoreboard-intro">
-              <p className="eyebrow">{activeOption.icon} {todayLabel}</p>
-              <h1 id="scoreboard-title">
-                {timeframe === "today"
-                  ? "Find your classroom!"
-                  : timeframe === "week"
-                    ? "Follow the lunch plates"
-                    : "Follow the picnic baskets"}
-              </h1>
-              <p className="scoreboard-intro__prompt" aria-hidden="true">
-                {timeframe === "today"
-                  ? "⬇️  Watch each new star fall."
-                  : timeframe === "week"
-                    ? "🍽️  One picture for every lunch."
-                    : "🧺  One picture for every week."}
-              </p>
-            </div>
+          <p className="scoreboard-date eyebrow">{activeOption.icon} {todayLabel}</p>
 
+          <div className="scoreboard-toolbar">
             <nav className="timeframe-tabs" aria-label="Choose a time period">
               {timeframeOptions.map((option) => (
                 <button
                   className={timeframe === option.id ? "is-active" : ""}
                   type="button"
                   aria-pressed={timeframe === option.id}
-                  aria-label={`${option.label}: ${option.pictureCount} ${option.pictureIcon === "🍽️" ? "lunch plate" : "picnic basket"}${option.pictureCount === 1 ? "" : "s"}`}
+                  aria-label={`${option.label}: ${option.pictureCount} lunch plate${option.pictureCount === 1 ? "" : "s"}`}
                   onClick={() => {
                     previousRowPositions.current.clear();
                     setTimeframe(option.id);
@@ -735,34 +846,29 @@ export function LunchStarsBoard() {
             </nav>
           </div>
 
-          <div className="scoreboard-kind-row" aria-label="Stars celebrate calm voices, clean tables, and helping hands">
-            <span><b aria-hidden="true">🤫</b><small>Calm voice</small></span>
-            <span><b aria-hidden="true">🧽</b><small>Clean table</small></span>
-            <span><b aria-hidden="true">🤝</b><small>Helping hands</small></span>
-          </div>
-
-          <section className="scoreboard" id="scoreboard" aria-label={`${activeOption.label} classroom leaderboard`}>
-            {timeframe === "today" ? (
-              <TodayBoard
+          <section className="scoreboard" id="scoreboard" aria-labelledby="scoreboard-title">
+            <h1 className="sr-only" id="scoreboard-title">{activeOption.label} classroom leaderboard</h1>
+            {sortedClasses.length > 0 ? (
+              <VerticalLeaderboard
                 classes={sortedClasses}
+                timeframe={timeframe}
                 celebrationDeltas={celebrationDeltas}
                 celebrationKey={celebration?.nonce ?? 0}
                 registerRow={registerRow}
               />
             ) : (
-              <JourneyBoard
-                classes={sortedClasses}
-                timeframe={timeframe}
-                celebrationDeltas={celebrationDeltas}
-                registerRow={registerRow}
-              />
+              <div className="scoreboard-empty">
+                <span aria-hidden="true">☆</span>
+                <h2>No classrooms in {activeLunchGroup.name} yet</h2>
+                <p>Use the Teacher page to assign classrooms to this lunch group.</p>
+              </div>
             )}
           </section>
         </div>
 
         <aside className="school-summary"
           style={{ "--beary-sidebar-fill": sidebarProgress.fillRatio } as React.CSSProperties}
-          aria-label="Whole group stars"
+          aria-label={`${activeLunchGroup.name} stars`}
         >
           <div
             className="school-summary__magic-fill"
@@ -813,9 +919,16 @@ export function LunchStarsBoard() {
       </section>
 
       <footer className="board-footer">
-        <p><span aria-hidden="true">💛</span> We cheer for every classroom.</p>
         <p>No student names or information are collected.</p>
       </footer>
+
+      {lunchEndCeremony ? (
+        <LunchEndCeremony
+          ceremony={lunchEndCeremony}
+          motionEnabled={motionEnabled}
+          onDismiss={dismissLunchEndCeremony}
+        />
+      ) : null}
 
       <p className="sr-only" aria-live="polite" aria-atomic="true">{liveAnnouncement}</p>
     </main>

@@ -1,6 +1,10 @@
 import { CLASSROOM_VISUAL_PRESETS } from "@/app/classroom-visuals";
 import { INITIAL_AVATAR_KEYS_BY_CLASS_ID } from "@/app/classroom-avatars";
 import {
+  DEFAULT_LUNCH_GROUP_ID,
+  LUNCH_GROUPS,
+} from "@/app/lunch-groups";
+import {
   DEFAULT_BEARY_DAILY_DROP_LIMIT,
   DEFAULT_BEARY_THRESHOLDS,
 } from "@/app/beary-thresholds";
@@ -28,10 +32,24 @@ interface DatabaseBinding {
 }
 
 const CREATE_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS lunch_groups (
+    id INTEGER PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL
+  )`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS lunch_groups_name_idx ON lunch_groups (name)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS lunch_groups_sort_order_idx ON lunch_groups (sort_order)",
+  `CREATE TABLE IF NOT EXISTS lunch_group_state (
+    id INTEGER PRIMARY KEY NOT NULL,
+    active_lunch_group_id INTEGER NOT NULL DEFAULT 1 REFERENCES lunch_groups(id) ON DELETE RESTRICT,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CONSTRAINT lunch_group_state_singleton_check CHECK (id = 1)
+  )`,
   `CREATE TABLE IF NOT EXISTS classes (
     id INTEGER PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
     mascot TEXT NOT NULL,
+    lunch_group_id INTEGER NOT NULL DEFAULT 1,
     avatar_key TEXT,
     color TEXT NOT NULL,
     shape TEXT NOT NULL,
@@ -77,6 +95,17 @@ const CREATE_STATEMENTS = [
     ),
     CONSTRAINT beary_state_day_window_check CHECK (day_start < day_end)
   )`,
+  `CREATE TABLE IF NOT EXISTS beary_group_state (
+    lunch_group_id INTEGER PRIMARY KEY NOT NULL REFERENCES lunch_groups(id) ON DELETE CASCADE,
+    stage TEXT NOT NULL DEFAULT 'baby',
+    day_start TEXT NOT NULL,
+    day_end TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CONSTRAINT beary_group_state_stage_check CHECK (
+      stage IN ('baby', 'toddler', 'kid', 'teen', 'adult', 'swole')
+    ),
+    CONSTRAINT beary_group_state_day_window_check CHECK (day_start < day_end)
+  )`,
   `CREATE TABLE IF NOT EXISTS point_batches (
     id TEXT PRIMARY KEY NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -87,11 +116,24 @@ const CREATE_STATEMENTS = [
     id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
     batch_id TEXT NOT NULL REFERENCES point_batches(id) ON DELETE CASCADE,
     class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
+    undone_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS point_events_batch_class_idx ON point_events (batch_id, class_id)",
   "CREATE INDEX IF NOT EXISTS point_events_created_at_idx ON point_events (created_at)",
   "CREATE INDEX IF NOT EXISTS point_events_class_created_at_idx ON point_events (class_id, created_at)",
+  `CREATE TABLE IF NOT EXISTS lunch_ceremony (
+    id INTEGER PRIMARY KEY NOT NULL,
+    lunch_group_id INTEGER NOT NULL DEFAULT 1,
+    triggered_at TEXT NOT NULL,
+    reveal_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    winner_class_ids TEXT NOT NULL,
+    CONSTRAINT lunch_ceremony_singleton_check CHECK (id = 1),
+    CONSTRAINT lunch_ceremony_timing_check CHECK (
+      triggered_at < reveal_at AND reveal_at < ends_at
+    )
+  )`,
   `CREATE TABLE IF NOT EXISTS login_attempts (
     key TEXT PRIMARY KEY NOT NULL,
     failed_count INTEGER NOT NULL,
@@ -163,14 +205,35 @@ function boundStatement(
 async function initialize(db: DatabaseBinding) {
   const existing = await db
     .prepare(
-      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('classes', 'beary_settings', 'beary_state', 'point_batches', 'point_events', 'login_attempts')",
+      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('lunch_groups', 'lunch_group_state', 'classes', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts')",
     )
     .all<{ count: number }>();
   const tableCount = Number(existing.results?.[0]?.count ?? 0);
 
-  if (tableCount < 6) {
+  if (tableCount < 10) {
     await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
   }
+
+  await db.batch(
+    LUNCH_GROUPS.map((group, index) =>
+      db
+        .prepare(
+          `INSERT INTO lunch_groups (id, name, sort_order)
+           VALUES (?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             sort_order = excluded.sort_order`,
+        )
+        .bind(group.id, group.name, index + 1),
+    ),
+  );
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO lunch_group_state (id, active_lunch_group_id)
+       VALUES (1, ?)`,
+    )
+    .bind(DEFAULT_LUNCH_GROUP_ID)
+    .run();
 
   const bearyColumns = await db
     .prepare("PRAGMA table_info(beary_settings)")
@@ -272,10 +335,62 @@ async function initialize(db: DatabaseBinding) {
     );
   }
 
+  const needsLunchGroupColumn = !(classColumns.results ?? []).some(
+    (column) => column.name === "lunch_group_id",
+  );
+  if (needsLunchGroupColumn) {
+    await db
+      .prepare(
+        `ALTER TABLE classes
+         ADD COLUMN lunch_group_id INTEGER NOT NULL DEFAULT ${DEFAULT_LUNCH_GROUP_ID}`,
+      )
+      .run();
+  }
+
   await db
     .prepare(
       "CREATE UNIQUE INDEX IF NOT EXISTS classes_avatar_key_idx ON classes (avatar_key) WHERE avatar_key IS NOT NULL",
     )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS classes_lunch_group_sort_idx ON classes (lunch_group_id, sort_order)",
+    )
+    .run();
+
+  const pointEventColumns = await db
+    .prepare("PRAGMA table_info(point_events)")
+    .all<{ name: string }>();
+  if (!(pointEventColumns.results ?? []).some((column) => column.name === "undone_at")) {
+    await db.prepare("ALTER TABLE point_events ADD COLUMN undone_at TEXT").run();
+  }
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS point_events_active_created_at_idx ON point_events (undone_at, created_at)",
+    )
+    .run();
+
+  const ceremonyColumns = await db
+    .prepare("PRAGMA table_info(lunch_ceremony)")
+    .all<{ name: string }>();
+  if (!(ceremonyColumns.results ?? []).some((column) => column.name === "lunch_group_id")) {
+    await db
+      .prepare(
+        `ALTER TABLE lunch_ceremony
+         ADD COLUMN lunch_group_id INTEGER NOT NULL DEFAULT ${DEFAULT_LUNCH_GROUP_ID}`,
+      )
+      .run();
+  }
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO beary_group_state
+         (lunch_group_id, stage, day_start, day_end, updated_at)
+       SELECT ?, stage, day_start, day_end, updated_at
+       FROM beary_state
+       WHERE id = 1`,
+    )
+    .bind(DEFAULT_LUNCH_GROUP_ID)
     .run();
 
   const seeded = await db

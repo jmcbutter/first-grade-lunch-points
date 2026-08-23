@@ -32,7 +32,22 @@ function resolveHex(properties, key, seen = new Set()) {
   const value = properties.get(key);
   assert.ok(value, `Missing CSS variable: ${key}`);
   const reference = value.match(/^var\((--[a-z0-9-]+)\)$/iu);
-  if (reference) return resolveHex(properties, reference[1], seen);
+  if (reference) return resolveHex(properties, reference[1], new Set(seen));
+  const mix = value.match(
+    /^color-mix\(in srgb,\s*var\((--[a-z0-9-]+)\)\s+(\d+(?:\.\d+)?)%,\s*var\((--[a-z0-9-]+)\)\)$/iu,
+  );
+  if (mix) {
+    const proportion = Number.parseFloat(mix[2]) / 100;
+    const first = resolveHex(properties, mix[1], new Set(seen));
+    const second = resolveHex(properties, mix[3], new Set(seen));
+    const channels = [1, 3, 5].map((index) =>
+      Math.round(
+        Number.parseInt(first.slice(index, index + 2), 16) * proportion
+          + Number.parseInt(second.slice(index, index + 2), 16) * (1 - proportion),
+      ),
+    );
+    return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  }
   assert.match(value, /^#[0-9a-f]{6}$/iu, `${key} should resolve to a six-digit hex color`);
   return value.toLowerCase();
 }
@@ -61,23 +76,23 @@ test("the site exposes one canonical Mena palette with accessible text colors", 
   const root = cssRule(styles, ":root");
   const properties = customProperties(root);
 
+  const canonicalPalette = {
+    "--palette-red": "#c52233",
+    "--palette-black": "#171717",
+    "--palette-silver": "#b8bdc4",
+    "--palette-gold": "#c99218",
+    "--palette-white": "#ffffff",
+  };
   assert.deepEqual(
     Object.fromEntries(
-      [
-        "--palette-red",
-        "--palette-black",
-        "--palette-silver",
-        "--palette-gold",
-        "--palette-white",
-      ].map((key) => [key, resolveHex(properties, key)]),
+      Object.keys(canonicalPalette).map((key) => [key, resolveHex(properties, key)]),
     ),
-    {
-      "--palette-red": "#bd2838",
-      "--palette-black": "#181818",
-      "--palette-silver": "#9ba1a8",
-      "--palette-gold": "#ba7d12",
-      "--palette-white": "#ffffff",
-    },
+    canonicalPalette,
+  );
+  assert.deepEqual(
+    [...new Set([...root.matchAll(/#[0-9a-f]{6}/giu)].map(([color]) => color.toLowerCase()))].sort(),
+    Object.values(canonicalPalette).sort(),
+    "root palette variants should be mixed from only the five canonical swatches",
   );
 
   for (const [semantic, palette] of [
@@ -136,9 +151,8 @@ test("keyboard focus uses a two-part indicator on ordinary and hidden controls",
 
   const hiddenControlFocus = cssRule(
     palette,
-    ".mascot-picker input:focus-visible + span,",
+    ".class-avatar-popover > button:focus-visible,",
   );
-  assert.match(hiddenControlFocus, /class-avatar-picker input:focus-visible/);
   assert.match(hiddenControlFocus, /beary-stage-card input:focus-visible/);
   assert.match(hiddenControlFocus, /outline:\s*4px solid var\(--focus\)/);
   assert.match(hiddenControlFocus, /outline-offset:\s*3px/);
@@ -177,12 +191,12 @@ test("projector and teacher views share the final palette surface and button ove
   const teacherSurfaces = cssRule(palette, ".login-card,");
   for (const selector of [
     ".award-panel",
-    ".activity-panel",
     ".classroom-settings",
     ".beary-settings",
     ".today-reset",
     ".teacher-class-card",
     ".classroom-editor",
+    ".class-avatar-popover",
   ]) {
     assert.match(teacherSurfaces, new RegExp(selector.replaceAll(".", "\\.")));
   }
@@ -216,13 +230,13 @@ test("classroom accents ignore persisted rainbow colors in every render path", a
   assert.equal(
     [...board.matchAll(/"--class-color": classroomAccentColor\(classroom\.id\)/g)].length,
     2,
-    "Today and Journey projector views should map classroom ids to palette accents",
+    "the leaderboard and lunch finale should map classroom ids to palette accents",
   );
   assert.match(teacher, /classroomAccentColor,/);
   assert.equal(
     [...teacher.matchAll(/"--class-color": classroomAccentColor\(classroom\.id\)/g)].length,
-    2,
-    "teacher cards and classroom editors should use the same palette accents",
+    4,
+    "teacher cards, classroom editors, selected previews, and award celebrations should use the same palette accents",
   );
   assert.doesNotMatch(board, /"--class-color":\s*classroom\.color/);
   assert.doesNotMatch(teacher, /"--class-color":\s*classroom\.color/);

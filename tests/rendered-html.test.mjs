@@ -36,17 +36,15 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
 
   const html = await response.text();
   assert.match(html, /<title>Lunch Stars<\/title>/i);
-  assert.match(html, /Find your classroom!/i);
-  assert.match(html, /Watch each new star fall/i);
-  assert.match(html, /Calm voice/i);
-  assert.match(html, /Clean table/i);
-  assert.match(html, /Helping hands/i);
+  assert.match(html, /No student names or information are collected/i);
   assert.match(html, /Feed Beary!/i);
   assert.match(html, /Watch Beary grow/i);
   assert.match(html, /projector-stage/i);
   assert.match(html, /projector-stage__main/i);
   assert.match(html, /scoreboard-toolbar/i);
-  assert.match(html, /scoreboard-intro/i);
+  assert.match(html, /scoreboard-date/i);
+  assert.match(html, /This week/i);
+  assert.doesNotMatch(html, /This month/i);
   assert.match(html, /school-summary/i);
   assert.match(html, /school-summary__title/i);
   assert.match(html, /vertical-leaderboard/i);
@@ -62,6 +60,10 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
   assert.match(html, /0 of 10 stars toward Toddler Beary/i);
   assert.match(html, /Sunny Bunnies/i);
   assert.match(html, /Teacher/i);
+  assert.doesNotMatch(
+    html,
+    /Find your classroom|Watch each new star fall|Calm voice|Clean table|Helping hands|We cheer for every classroom|Kind choices shine/i,
+  );
   assert.doesNotMatch(
     html,
     /celebration-banner|kid-award-scene|star-trail|star-track|star-tower__line|star-tower__floor|group-star-bucket/i,
@@ -146,18 +148,29 @@ test("live awards drop every exact star straight down into a bottom-stacked towe
 });
 
 test("projector layout keeps every lane on one baseline and adapts for smaller screens", async () => {
-  const [board, styles] = await Promise.all([
+  const [board, teacher, styles] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
 
   assert.match(
     board,
-    /<section className="projector-stage"[\s\S]*<div className="projector-stage__main">[\s\S]*<div className="scoreboard-toolbar">/,
+    /<section className="projector-stage"[\s\S]*<div className="projector-stage__main">[\s\S]*<p className="scoreboard-date eyebrow">[\s\S]*<div className="scoreboard-toolbar">/,
   );
   assert.match(
     board,
-    /<div className="scoreboard-toolbar">[\s\S]*<\/div>\s*<div className="scoreboard-kind-row"[\s\S]*<section className="scoreboard"/,
+    /<div className="scoreboard-toolbar">[\s\S]*<\/div>\s*<section className="scoreboard"/,
+  );
+  assert.doesNotMatch(board, /scoreboard-intro|scoreboard-kind-row/);
+  assert.doesNotMatch(board, /brand__sun|label:\s*"5 lunches"/);
+  assert.doesNotMatch(teacher, /brand__sun/);
+  assert.match(board, /id:\s*"week"[^}]*label:\s*"This week"/);
+  assert.doesNotMatch(board, /id:\s*"month"|MonthJourneyBoard|This month/);
+  assert.match(board, /<VerticalLeaderboard[\s\S]*timeframe=\{timeframe\}/);
+  assert.match(
+    board,
+    /function VerticalLeaderboard[\s\S]*metricFor\(classroom, timeframe\)[\s\S]*count=\{score\}/,
   );
   const summaryStart = board.indexOf('<aside className="school-summary"');
   const summaryEnd = board.indexOf("</aside>", summaryStart);
@@ -172,7 +185,15 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
   assert.match(
     styles,
-    /\.scoreboard-kind-row\s*\{[\s\S]*display:\s*grid[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)[\s\S]*width:\s*100%/,
+    /\.scoreboard-toolbar\s*\{[^}]*display:\s*flex[^}]*justify-content:\s*center/,
+  );
+  assert.match(
+    styles,
+    /\.projector-stage \.timeframe-tabs\s*\{[^}]*width:\s*min\(430px, 100%\)/,
+  );
+  assert.match(
+    styles,
+    /\.brand strong\s*\{[^}]*font-size:\s*clamp\(1\.55rem, 2\.2vw, 1\.9rem\)/,
   );
   assert.match(
     styles,
@@ -211,6 +232,53 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   assert.doesNotMatch(
     board,
     /leaderboard-lane__identity[\s\S]{0,160}<span aria-hidden/,
+  );
+});
+
+test("the complete teacher workflow stays usable on narrow phones", async () => {
+  const styles = await readFile(
+    new URL("../app/globals.css", import.meta.url),
+    "utf8",
+  );
+  const mobileStyles = styles.slice(
+    styles.indexOf("/* Keep the complete teacher workflow comfortable on phones"),
+  );
+
+  assert.match(
+    mobileStyles,
+    /@media \(max-width: 760px\)[\s\S]*?\.teacher-dashboard\s*\{[^}]*overflow-x:\s*clip/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.teacher-topbar\s*\{[^}]*position:\s*sticky[^}]*backdrop-filter:\s*blur/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.award-dock\s*\{[^}]*bottom:\s*max\(8px, env\(safe-area-inset-bottom\)\)/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.award-panel__final-actions\s*\{[^}]*grid-template-columns:\s*1fr/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.teacher-class-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  assert.match(
+    mobileStyles,
+    /@media \(max-width: 520px\)[\s\S]*?\.teacher-topbar > div\s*\{[^}]*width:\s*100%[^}]*flex-direction:\s*row/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.lunch-group-switcher__choices\s*\{[^}]*repeat\(3, minmax\(76px, 1fr\)\)[^}]*overflow-x:\s*auto/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.beary-stage-grid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  assert.match(
+    mobileStyles,
+    /\.add-classroom-action button\s*\{[^}]*width:\s*100%/,
   );
 });
 
@@ -253,42 +321,18 @@ test("shared UI artwork and controls use centered two-axis registration", async 
     /justify-items:\s*center/,
     /justify-content:\s*center/,
   ]);
-  for (const selector of [
-    ".teacher-class-card__score",
-    ".journey-total",
-  ]) {
-    expectCenteredRule(selector, [/align-items:\s*center/]);
-  }
-  for (const selector of [
-    ".class-avatar-picker label",
-    ".mascot-picker label",
-  ]) {
-    expectCenteredRule(selector, [/display:\s*grid/, /align-content:\s*center/]);
-  }
-  expectCenteredRule(".lunch-stop__free-stars", [
-    /align-content:\s*center/,
-    /align-items:\s*center/,
+  expectCenteredRule(".teacher-class-card__score", [/align-items:\s*center/]);
+  expectCenteredRule(".class-avatar-popover > button", [
+    /display:\s*grid/,
+    /place-items:\s*center/,
+  ]);
+  expectCenteredRule(".board-footer", [
     /justify-content:\s*center/,
-  ]);
-  expectCenteredRule(".scoreboard-kind-row > span", [
-    /align-items:\s*center/,
-    /justify-content:\s*center/,
-    /padding:\s*4px 7px/,
-  ]);
-  expectCenteredRule(".scoreboard-kind-row b", [
-    /translate:\s*0 1px/,
-  ]);
-  expectCenteredRule(".scoreboard-kind-row small", [
-    /translate:\s*0 1px/,
+    /text-align:\s*center/,
   ]);
   expectCenteredRule(".star-tower__symbol", [
     /translate:\s*-3px 0/,
   ]);
-  assert.doesNotMatch(
-    styles,
-    /\.scoreboard-kind-row > span\s*\{[^}]*padding-(?:left|right):/,
-    "kind-choice chips should not use one-sided horizontal padding",
-  );
 });
 
 test("Beary's sidebar stacking context stays above the leaderboard without clipping at any viewport", async () => {
@@ -589,18 +633,19 @@ test("persisted teacher-avatar choices render everywhere with an animal fallback
   assert.match(avatar, /<span className="classroom-avatar__emoji">\{mascot\}<\/span>/);
 
   const publicAvatarUses = [...board.matchAll(/<ClassroomAvatar\s+avatarKey=\{classroom\.avatarKey\}\s+mascot=\{classroom\.mascot\}\s*\/>/g)];
-  assert.equal(publicAvatarUses.length, 2, "Today and Journey boards should both render teacher avatars");
+  assert.equal(publicAvatarUses.length, 2, "the leaderboard and lunch finale should both render teacher avatars");
   assert.match(
     teacher,
     /teacher-class-card__mascot[\s\S]*<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/,
   );
+  assert.match(teacher, /className="class-avatar-popover"/);
   assert.match(
     teacher,
-    /activity-list__mascot[\s\S]*<ClassroomAvatar avatarKey=\{item\.avatarKey\} mascot=\{item\.mascot\} \/>/,
+    /teacher-celebration__mascots[\s\S]*celebration\.map\(\(classroom\) =>[\s\S]*<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/,
   );
 });
 
-test("teacher portal can rename classrooms and reassign or swap avatar pictures", async () => {
+test("teacher portal can rename classrooms and swap image-only avatar choices", async () => {
   const [teacher, styles, liveBridge] = await Promise.all([
     readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
@@ -609,32 +654,35 @@ test("teacher portal can rename classrooms and reassign or swap avatar pictures"
 
   assert.match(teacher, /function ClassroomEditorRow\(/);
   assert.match(teacher, /CLASSROOM_AVATAR_OPTIONS\.map\(\(option\) =>/);
-  assert.match(teacher, /<fieldset className="class-avatar-picker">/);
-  assert.match(teacher, /<legend>Classroom avatar<\/legend>/);
-  assert.match(teacher, /type="radio"/);
+  assert.match(teacher, /className="class-avatar-popover"/);
+  assert.match(teacher, /role="dialog"/);
+  assert.match(teacher, /aria-haspopup="dialog"/);
   assert.match(teacher, /<ClassroomAvatar avatarKey=\{null\} mascot=\{classroom\.mascot\} \/>/);
-  assert.match(teacher, /<small>Animal friend<\/small>/);
   assert.match(teacher, /item\.avatarKey === option\.key/);
-  assert.match(teacher, /choosing it swaps their pictures/);
-  assert.match(teacher, /<small>\{owner \? `With \$\{owner\.name\}` : option\.label\}<\/small>/);
+  assert.match(teacher, /choosing it swaps their avatars/);
+  assert.match(teacher, /owner \? " is-used" : ""/);
+  assert.doesNotMatch(teacher, /disabled=\{Boolean\(owner\)\}/);
+  assert.doesNotMatch(teacher, /<small>\{owner|<small>Animal friend/);
   assert.match(
     teacher,
-    /fetch\(`\/api\/classes\/\$\{classroom\.id\}`,[\s\S]*method: "PATCH"[\s\S]*JSON\.stringify\(\{ name: normalized, avatarKey \}\)/,
+    /fetch\(`\/api\/classes\/\$\{classroom\.id\}`,[\s\S]*method: "PATCH"[\s\S]*JSON\.stringify\(update\)/,
   );
+  assert.match(teacher, /onBlur=\{\(\) => void saveName\(\)\}/);
   assert.match(teacher, /result\.updatedClassIds \?\? \[classroom\.id\]/);
   assert.match(teacher, /announceLunchStarsChange\([\s\S]*"class-updated"/);
-  assert.match(teacher, /Saved — classroom pictures swapped\./);
-  assert.match(teacher, /Picking a portrait that is already in use swaps the two classroom pictures\./);
+  assert.match(teacher, /Classroom pictures swapped\./);
+  assert.match(teacher, /faded avatars are already in use and will swap places when chosen\./);
   assert.match(liveBridge, /"class-updated"/);
 
   assert.match(
     styles,
-    /\.class-avatar-picker > div\s*\{[\s\S]*grid-template-columns:\s*repeat\(7, minmax\(82px, 1fr\)\)/,
+    /\.classroom-editor\s*\{[^}]*min-height:\s*66px[^}]*grid-template-columns:\s*52px minmax\(0, 1fr\)/,
   );
   assert.match(
     styles,
-    /@media \(max-width: 760px\)[\s\S]*\.class-avatar-picker > div\s*\{[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(78px, 1fr\)\)/,
+    /\.class-avatar-popover\s*\{[^}]*grid-template-columns:\s*repeat\(4, 52px\)/,
   );
+  assert.match(styles, /\.class-avatar-popover > button\.is-used:not\(\.is-selected\)\s*\{[^}]*grayscale\(1\)[^}]*opacity:\s*0\.4/);
 });
 
 test("teacher portal explains automatic rollover and safely confirms a manual reset", async () => {
@@ -648,7 +696,7 @@ test("teacher portal explains automatic rollover and safely confirms a manual re
   assert.match(teacher, /document\.visibilityState === "visible"/);
   assert.match(teacher, /Automatic at midnight Central/);
   assert.match(teacher, /Today automatically starts at zero at midnight Central Time\./);
-  assert.match(teacher, /Week and month history stays available\./);
+  assert.match(teacher, /This week’s total stays available\./);
   assert.match(teacher, /const \[isConfirmingReset, setIsConfirmingReset\] = useState\(false\)/);
   assert.match(teacher, /className="today-reset__confirm"[\s\S]*aria-label="Confirm today’s star reset"/);
   assert.match(teacher, /onClick=\{\(\) => setIsConfirmingReset\(true\)\}/);
@@ -671,9 +719,78 @@ test("teacher portal explains automatic rollover and safely confirms a manual re
   assert.match(liveBridge, /"points-reset"/);
   assert.match(styles, /\.today-reset\s*\{/);
   assert.match(styles, /\.today-reset__confirm\s*\{/);
+  assert.match(teacher, /const \[isConfirmingAllReset, setIsConfirmingAllReset\] = useState\(false\)/);
+  assert.match(teacher, /className="today-reset all-stars-reset"/);
+  assert.match(teacher, /aria-label="Confirm all-star reset"/);
+  assert.match(teacher, /Reset every recorded star and return Beary to Baby Beary\?/);
+  assert.match(teacher, /Classroom setup and Beary’s goals stay saved\./);
+  assert.match(
+    teacher,
+    /fetch\("\/api\/points\/reset-all", \{[\s\S]*method: "POST"[\s\S]*JSON\.stringify\(\{ confirmation: "RESET ALL STARS" \}\)/,
+  );
+  assert.match(teacher, /const resetAllCancelButton = useRef<HTMLButtonElement \| null>\(null\)/);
+  assert.match(teacher, /if \(isConfirmingAllReset\) resetAllCancelButton\.current\?\.focus\(\)/);
+  assert.match(teacher, /All stars were reset\. Beary is back to Baby Beary\./);
+  assert.match(teacher, /setIsConfirmingAllReset\(false\)[\s\S]*announceLunchStarsChange\("points-reset"\)[\s\S]*await loadDashboard\(\)/);
+  assert.match(styles, /\.all-stars-reset\s*\{/);
 });
 
-test("teacher classroom setup is capped, picture-based, and announces live additions", async () => {
+test("teacher can cue an accessible full-screen tied-winner lunch finale", async () => {
+  const [teacher, board, liveBridge, types, styles] = await Promise.all([
+    readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/lunch-stars-live.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lunch-stars-types.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.doesNotMatch(
+    teacher,
+    /Fast lunchtime scoring|Who earned a star\?|Tap one or more classroom friends/,
+  );
+  assert.match(teacher, /className="end-lunch-button"/);
+  assert.doesNotMatch(teacher, /step-badge|panel-heading|Clear picks/);
+  assert.doesNotMatch(teacher, /is now on the kid board/);
+  assert.match(teacher, /className="award-dock__picks"/);
+  const selectedAt = teacher.indexOf('className="award-dock__selection"');
+  const giveStarAt = teacher.indexOf('className="award-button"', selectedAt);
+  assert.ok(selectedAt >= 0 && giveStarAt > selectedAt, "selected classrooms should appear above Give star");
+  assert.match(teacher, /disabled=\{todayTotal === 0 \|\| isEndingLunch\}/);
+  assert.match(teacher, /fetch\("\/api\/lunch\/end", \{ method: "POST" \}\)/);
+  assert.match(teacher, /announceLunchStarsChange\("lunch-ended", winnerIds\)/);
+  assert.match(liveBridge, /"lunch-ended"/);
+  assert.match(types, /lunchCeremony:[\s\S]*winnerClassIds: number\[\][\s\S]*\} \| null/);
+
+  assert.match(board, /function LunchEndCeremony\(/);
+  assert.match(board, /Who Are Today&apos;s Lunch Stars\?/);
+  assert.match(board, /ceremony\.winners\.map\(\(classroom, index\) =>/);
+  assert.match(board, /<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/);
+  assert.match(board, /Give Them a Round of A-PAWS/);
+  assert.match(board, /aria-label="End Lunch celebration"/);
+  assert.match(board, /className="lunch-end-ceremony__close"/);
+  assert.match(board, /prefers-reduced-motion: reduce/);
+  assert.match(board, /phase: showQuestion \? "question" : "winners"/);
+  assert.match(board, /lunchCeremonyEffectiveRevealAt/);
+  assert.match(board, /const questionDelay = lunchCeremonyQuestionDelay\(effectiveRevealAt, now\)/);
+  assert.match(board, /lunchEndRevealTimer\.current = window\.setTimeout\([\s\S]*\}, questionDelay\)/);
+  assert.match(board, /window\.setTimeout\([\s\S]*endsAt - now/);
+
+  assert.match(styles, /\.lunch-end-ceremony\s*\{[\s\S]*position:\s*fixed[\s\S]*inset:\s*0[\s\S]*height:\s*100dvh/);
+  assert.match(styles, /\.lunch-end-ceremony__question\s*\{[\s\S]*animation:\s*lunchEndQuestion 3s/);
+  const awardPanelStart = teacher.indexOf('<section className="award-panel"');
+  const awardPanelEnd = teacher.indexOf("</section>", awardPanelStart);
+  const endLunchButton = teacher.indexOf('className="end-lunch-button"', awardPanelStart);
+  assert.ok(awardPanelStart >= 0 && endLunchButton > awardPanelStart && endLunchButton < awardPanelEnd);
+  assert.match(styles, /\.award-panel__final-actions\s*\{/);
+  assert.match(styles, /\.lunch-end-ceremony\s*\{[\s\S]*color-mix\(in srgb, var\(--palette-white\) 78%, transparent\)[\s\S]*backdrop-filter:\s*blur\(5px\)/);
+  assert.match(styles, /@keyframes lunchEndWinnerZoom/);
+  assert.match(styles, /@keyframes lunchEndWinnerCheer/);
+  assert.match(styles, /@keyframes lunchEndAPawsFade/);
+  assert.match(styles, /\.lunch-end-ceremony\.motion-off[\s\S]*opacity:\s*1/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.lunch-end-ceremony__winner/);
+});
+
+test("teacher classroom setup adds a compact editable row in the selected group", async () => {
   const [teacher, liveBridge, visuals, styles] = await Promise.all([
     readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/lunch-stars-live.ts", import.meta.url), "utf8"),
@@ -685,18 +802,24 @@ test("teacher classroom setup is capped, picture-based, and announces live addit
   assert.match(visuals, /export const CLASSROOM_VISUAL_PRESETS = \[/);
   assert.match(teacher, /classes\.length >= MAX_CLASSROOMS/);
   assert.match(teacher, /CLASSROOM_VISUAL_PRESETS\.filter\([\s\S]*!usedMascots\.has/);
+  assert.match(teacher, /function AddClassroomButton\(/);
+  assert.match(teacher, /function nextClassroomName\(/);
   assert.match(teacher, /fetch\("\/api\/classes", \{[\s\S]*method: "POST"/);
   assert.match(
     teacher,
-    /body: JSON\.stringify\(\{ name: normalized, mascot: selectedMascot \}\)/,
+    /body: JSON\.stringify\(\{ name, mascot: selectedMascot \}\)/,
   );
   assert.match(teacher, /announceLunchStarsChange\("class-added"/);
-  assert.match(teacher, /Use a room or teacher name—no student names\./);
-  assert.match(teacher, /Choose a picture friend/);
-  assert.match(teacher, /\{classes\.length\} of \{MAX_CLASSROOMS\} ready/);
+  assert.match(teacher, /className="add-classroom-action"/);
+  assert.match(teacher, /Add classroom/);
+  assert.match(teacher, /<small>\{activeLunchGroup\.name\} · \{classes\.length\} ready<\/small>/);
   assert.match(liveBridge, /"class-added"/);
-  assert.match(styles, /\.add-classroom \{/);
-  assert.match(styles, /\.mascot-picker \{/);
+  assert.match(styles, /\.add-classroom-action \{/);
+  assert.doesNotMatch(styles, /\.mascot-picker \{/);
+  const totalAt = teacher.lastIndexOf('className="today-mini-total"');
+  const allStarsAt = teacher.indexOf('className="today-reset all-stars-reset"');
+  assert.ok(totalAt > allStarsAt, "Together Today should sit at the bottom of the teacher page");
+  assert.doesNotMatch(teacher, /Just happened|className="activity-panel"|fetch\("\/api\/activity"/);
 });
 
 test("teacher page has a protected client gate", async () => {

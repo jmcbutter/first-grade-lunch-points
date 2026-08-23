@@ -97,7 +97,7 @@ test("teacher avatars are catalog-backed, persisted, and safely swapped", async 
 
   assert.match(service, /avatar_key AS avatarKey/);
   assert.match(service, /avatarKey: classroom\.avatarKey/);
-  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarKey"\]\)/);
+  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarKey", "lunchGroupId"\]\)/);
   assert.match(service, /body\.avatarKey === null/);
   assert.match(service, /classroomAvatarOption\(body\.avatarKey\.normalize/);
   assert.match(service, /Choose a picture from the avatar library/);
@@ -122,6 +122,45 @@ test("teacher avatars are catalog-backed, persisted, and safely swapped", async 
   assert.match(types, /export type ActivityItem = \{[\s\S]*avatarKey\?: string \| null/);
 });
 
+test("end lunch is protected, tie-aware, durable, and safe to retry", async () => {
+  const [route, service, timing, schema, database, migration] = await Promise.all([
+    readFile(new URL("../app/api/lunch/end/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lunch-end-timing.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/database.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0007_sleepy_black_cat.sql", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(route, /export async function POST\(request: Request\)/);
+  assert.match(route, /await requireTeacher\(request\)/);
+  assert.match(route, /jsonResponse\(await endLunch\(\)\)/);
+  assert.match(schema, /export const lunchCeremony = sqliteTable\(\s*"lunch_ceremony"/);
+  assert.match(schema, /lunch_ceremony_singleton_check[\s\S]*table\.id\} = 1/);
+  assert.match(schema, /lunch_ceremony_timing_check/);
+  assert.match(database, /CREATE TABLE IF NOT EXISTS lunch_ceremony/);
+  assert.match(migration, /CREATE TABLE `lunch_ceremony`/);
+
+  const endStart = service.indexOf("export async function endLunch");
+  const endEnd = service.indexOf("export function validBatchId", endStart);
+  assert.ok(endStart >= 0 && endEnd > endStart, "endLunch service should be present");
+  const endSource = service.slice(endStart, endEnd);
+  assert.match(endSource, /WHERE id = 1 AND lunch_group_id = \? AND ends_at > \?/);
+  assert.match(endSource, /existingQuestionDuration <= LUNCH_CEREMONY_QUESTION_MS/);
+  assert.match(endSource, /alreadyRunning: true/);
+  assert.match(endSource, /const \{ today \} = leaderboardWindow\(now\)/);
+  assert.match(
+    endSource,
+    /WHERE pb\.undone_at IS NULL[\s\S]*pe\.undone_at IS NULL[\s\S]*c\.lunch_group_id = \?[\s\S]*pe\.created_at >= \?[\s\S]*pe\.created_at < \?[\s\S]*\[lunchGroupId, today\.start, today\.end\]/,
+  );
+  assert.match(timing, /LUNCH_CEREMONY_QUESTION_MS = 3_000/);
+  assert.match(timing, /LUNCH_CEREMONY_WINNERS_MS = 15_000/);
+  assert.match(endSource, /filter\(\(row\) => count\(row\.total\) === topScore\)/);
+  assert.match(endSource, /Award at least one star before ending lunch\./);
+  assert.match(endSource, /ON CONFLICT\(id\) DO UPDATE SET/);
+  assert.match(endSource, /JSON\.stringify\(winnerClassIds\)/);
+});
+
 test("today reset is protected, bounded to Central time, and audit preserving", async () => {
   const [route, service] = await Promise.all([
     readFile(new URL("../app/api/points/reset-today/route.ts", import.meta.url), "utf8"),
@@ -136,19 +175,48 @@ test("today reset is protected, bounded to Central time, and audit preserving", 
   assert.match(service, /Number\.isSafeInteger\(value\)/);
 
   const resetStart = service.indexOf("export async function resetToday");
-  const resetEnd = service.indexOf("export async function getRecentActivity", resetStart);
+  const resetEnd = service.indexOf("export function validResetAllConfirmation", resetStart);
   assert.ok(resetStart >= 0 && resetEnd > resetStart, "resetToday service should be present");
   const resetSource = service.slice(resetStart, resetEnd);
   assert.match(resetSource, /const \{ today \} = leaderboardWindow\(now\)/);
-  assert.match(resetSource, /UPDATE point_batches[\s\S]*SET undone_at = \?/);
+  assert.match(resetSource, /UPDATE point_events[\s\S]*SET undone_at = \?/);
   assert.match(
     resetSource,
     /WHERE undone_at IS NULL[\s\S]*created_at >= \?[\s\S]*created_at < \?/,
   );
   assert.match(resetSource, /expectedTotal/);
   assert.match(resetSource, /remainingTotal !== 0/);
-  assert.match(resetSource, /expectedTotal > 0 && resetBatches\.length === 0/);
+  assert.match(resetSource, /expectedTotal > 0 && resetEvents\.length === 0/);
+  assert.match(resetSource, /active_class\.lunch_group_id = \?/);
+  assert.match(resetSource, /active_event\.undone_at IS NULL/);
   assert.match(resetSource, /Today’s stars changed\. Review the new total before resetting\./);
   assert.match(resetSource, /resetCount: expectedTotal/);
+  assert.doesNotMatch(resetSource, /DELETE\s+FROM/iu);
+});
+
+test("all-star reset is protected, explicit, atomic, and audit preserving", async () => {
+  const [route, service] = await Promise.all([
+    readFile(new URL("../app/api/points/reset-all/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(route, /export async function POST\(request: Request\)/);
+  assert.match(route, /await requireTeacher\(request\)/);
+  assert.match(route, /const allowedKeys = new Set\(\["confirmation"\]\)/);
+  assert.match(route, /validResetAllConfirmation\(body\.confirmation\)/);
+  assert.match(route, /resetAllStars\(\)/);
+  assert.match(service, /value !== "RESET ALL STARS"/);
+
+  const resetStart = service.indexOf("export async function resetAllStars");
+  const resetEnd = service.indexOf("export async function getRecentActivity", resetStart);
+  assert.ok(resetStart >= 0 && resetEnd > resetStart, "resetAllStars service should be present");
+  const resetSource = service.slice(resetStart, resetEnd);
+  assert.match(resetSource, /const \{ today \} = leaderboardWindow\(now\)/);
+  assert.match(resetSource, /SELECT COUNT\(\*\) AS total[\s\S]*WHERE pb\.undone_at IS NULL/);
+  assert.match(resetSource, /await db\.batch\(\[/);
+  assert.match(resetSource, /UPDATE point_batches[\s\S]*SET undone_at = \?[\s\S]*WHERE undone_at IS NULL/);
+  assert.match(resetSource, /INSERT INTO beary_state[\s\S]*VALUES \(1, 'baby'/);
+  assert.match(resetSource, /ON CONFLICT\(id\) DO UPDATE SET[\s\S]*stage = 'baby'/);
+  assert.match(resetSource, /resetCount/);
   assert.doesNotMatch(resetSource, /DELETE\s+FROM/iu);
 });

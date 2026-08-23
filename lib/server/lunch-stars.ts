@@ -16,6 +16,15 @@ import {
   isBearyStage,
   type BearyStage,
 } from "@/app/beary-stages";
+import {
+  LUNCH_CEREMONY_QUESTION_MS,
+  LUNCH_CEREMONY_WINNERS_MS,
+} from "@/app/lunch-end-timing";
+import {
+  DEFAULT_LUNCH_GROUP_ID,
+  isLunchGroupId,
+  LUNCH_GROUPS,
+} from "@/app/lunch-groups";
 
 import { ApiError } from "./api";
 import {
@@ -35,6 +44,7 @@ interface ClassRow {
   id: number;
   name: string;
   mascot: string;
+  lunchGroupId: number;
   avatarKey: string | null;
   color: string;
   shape: string;
@@ -69,6 +79,14 @@ interface BearyStateRow {
   updatedAt: string;
 }
 
+interface LunchCeremonyRow {
+  lunchGroupId: number;
+  triggeredAt: string;
+  revealAt: string;
+  endsAt: string;
+  winnerClassIds: string;
+}
+
 type LunchStarsDatabase = Awaited<ReturnType<typeof ensureDatabase>>;
 
 export { MAX_CLASSROOMS } from "@/app/classroom-visuals";
@@ -76,6 +94,66 @@ export { MAX_CLASSROOMS } from "@/app/classroom-visuals";
 function count(value: SqlValue | undefined) {
   const numeric = Number(value ?? 0);
   return Number.isFinite(numeric) ? numeric : 0;
+}
+
+export function validLunchGroupId(value: unknown) {
+  const id = typeof value === "string" && /^\d+$/u.test(value)
+    ? Number(value)
+    : value;
+  if (!isLunchGroupId(id)) {
+    throw new ApiError(400, "Choose Kindergarten, 1st Grade, or 2nd Grade.");
+  }
+  return id;
+}
+
+async function activeLunchGroupId(db: LunchStarsDatabase) {
+  const row = await queryOne<{ activeLunchGroupId: number }>(
+    db,
+    `SELECT active_lunch_group_id AS activeLunchGroupId
+     FROM lunch_group_state
+     WHERE id = 1`,
+  );
+  const id = Number(row?.activeLunchGroupId ?? DEFAULT_LUNCH_GROUP_ID);
+  return isLunchGroupId(id) ? id : DEFAULT_LUNCH_GROUP_ID;
+}
+
+export async function getLunchGroupSetup() {
+  const db = await ensureDatabase();
+  const [activeId, classrooms] = await Promise.all([
+    activeLunchGroupId(db),
+    queryAll<ClassRow>(
+      db,
+      `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
+              avatar_key AS avatarKey, color, shape
+       FROM classes
+       ORDER BY sort_order, id`,
+    ),
+  ]);
+
+  return {
+    lunchGroups: LUNCH_GROUPS.map((group) => ({ ...group })),
+    activeLunchGroupId: activeId,
+    classes: classrooms.map((classroom) => ({
+      ...classroom,
+      id: Number(classroom.id),
+      lunchGroupId: Number(classroom.lunchGroupId),
+    })),
+  };
+}
+
+export async function setActiveLunchGroup(lunchGroupId: number) {
+  const db = await ensureDatabase();
+  const updatedAt = new Date().toISOString();
+  await prepare(
+    db,
+    `INSERT INTO lunch_group_state (id, active_lunch_group_id, updated_at)
+     VALUES (1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       active_lunch_group_id = excluded.active_lunch_group_id,
+       updated_at = excluded.updated_at`,
+    [lunchGroupId, updatedAt],
+  ).run();
+  return { activeLunchGroupId: lunchGroupId, updatedAt };
 }
 
 function thresholdsFromRow(row: BearySettingsRow | null): BearyThresholds {
@@ -112,26 +190,56 @@ function dailyDropLimitFromRow(row: BearySettingsRow | null) {
     : DEFAULT_BEARY_DAILY_DROP_LIMIT;
 }
 
+function lunchCeremonyFromRow(row: LunchCeremonyRow | null) {
+  if (!row) return null;
+  try {
+    const winnerClassIds = JSON.parse(row.winnerClassIds);
+    if (
+      !Array.isArray(winnerClassIds)
+      || winnerClassIds.length === 0
+      || winnerClassIds.some((id) => !Number.isSafeInteger(id) || Number(id) < 1)
+    ) {
+      return null;
+    }
+    return {
+      triggeredAt: row.triggeredAt,
+      revealAt: row.revealAt,
+      endsAt: row.endsAt,
+      winnerClassIds: winnerClassIds.map(Number),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function currentBearyDay(window: LeaderboardWindow): ScoreBucket {
   return window.today;
 }
 
-async function activePointTotal(db: LunchStarsDatabase, range: ScoreBucket) {
+async function activePointTotal(
+  db: LunchStarsDatabase,
+  lunchGroupId: number,
+  range: ScoreBucket,
+) {
   const row = await queryOne<{ total: number }>(
     db,
     `SELECT COUNT(*) AS total
      FROM point_events pe
      INNER JOIN point_batches pb ON pb.id = pe.batch_id
+     INNER JOIN classes c ON c.id = pe.class_id
      WHERE pb.undone_at IS NULL
+       AND pe.undone_at IS NULL
+       AND c.lunch_group_id = ?
        AND pe.created_at >= ?
        AND pe.created_at < ?`,
-    [range.start, range.end],
+    [lunchGroupId, range.start, range.end],
   );
   return count(row?.total);
 }
 
 async function resolveBearyProgress(
   db: LunchStarsDatabase,
+  lunchGroupId: number,
   window: LeaderboardWindow,
   schoolTotalToday: number,
   thresholds: BearyThresholds,
@@ -140,17 +248,19 @@ async function resolveBearyProgress(
   const activeDay = currentBearyDay(window);
   await prepare(
     db,
-    `INSERT OR IGNORE INTO beary_state (id, stage, day_start, day_end)
-     VALUES (1, 'baby', ?, ?)`,
-    [activeDay.start, activeDay.end],
+    `INSERT OR IGNORE INTO beary_group_state
+       (lunch_group_id, stage, day_start, day_end)
+     VALUES (?, 'baby', ?, ?)`,
+    [lunchGroupId, activeDay.start, activeDay.end],
   ).run();
 
   let state = await queryOne<BearyStateRow>(
     db,
     `SELECT stage, day_start AS dayStart, day_end AS dayEnd,
             updated_at AS updatedAt
-     FROM beary_state
-     WHERE id = 1`,
+     FROM beary_group_state
+     WHERE lunch_group_id = ?`,
+    [lunchGroupId],
   );
   if (!state) throw new ApiError(500, "Beary’s daily stage could not be loaded.");
 
@@ -159,7 +269,7 @@ async function resolveBearyProgress(
     let nextStartStage: BearyStage = "baby";
     if (!wasBackfilledAfterItsDay) {
       const priorStartStage: BearyStage = isBearyStage(state.stage) ? state.stage : "baby";
-      const priorTotal = await activePointTotal(db, {
+      const priorTotal = await activePointTotal(db, lunchGroupId, {
         start: state.dayStart,
         end: state.dayEnd,
       });
@@ -173,17 +283,25 @@ async function resolveBearyProgress(
     const updatedAt = new Date().toISOString();
     await prepare(
       db,
-      `UPDATE beary_state
+      `UPDATE beary_group_state
        SET stage = ?, day_start = ?, day_end = ?, updated_at = ?
-       WHERE id = 1 AND day_start = ?`,
-      [nextStartStage, activeDay.start, activeDay.end, updatedAt, state.dayStart],
+       WHERE lunch_group_id = ? AND day_start = ?`,
+      [
+        nextStartStage,
+        activeDay.start,
+        activeDay.end,
+        updatedAt,
+        lunchGroupId,
+        state.dayStart,
+      ],
     ).run();
     state = await queryOne<BearyStateRow>(
       db,
       `SELECT stage, day_start AS dayStart, day_end AS dayEnd,
               updated_at AS updatedAt
-       FROM beary_state
-       WHERE id = 1`,
+       FROM beary_group_state
+       WHERE lunch_group_id = ?`,
+      [lunchGroupId],
     );
     if (!state) throw new ApiError(500, "Beary’s daily stage could not be updated.");
   }
@@ -194,6 +312,7 @@ async function resolveBearyProgress(
 
 export async function getLeaderboard(now = new Date()) {
   const db = await ensureDatabase();
+  const lunchGroupId = await activeLunchGroupId(db);
   const window = leaderboardWindow(now);
   const buckets: Array<{ key: string; range: ScoreBucket }> = [
     { key: "today", range: window.today },
@@ -213,21 +332,29 @@ export async function getLeaderboard(now = new Date()) {
     range.end,
   ]);
 
-  const [classRows, aggregateRows, settingsRow] = await Promise.all([
+  const [classRows, aggregateRows, settingsRow, ceremonyRow] = await Promise.all([
     queryAll<ClassRow>(
       db,
-      "SELECT id, name, mascot, avatar_key AS avatarKey, color, shape FROM classes ORDER BY sort_order, id",
+      `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
+              avatar_key AS avatarKey, color, shape
+       FROM classes
+       WHERE lunch_group_id = ?
+       ORDER BY sort_order, id`,
+      [lunchGroupId],
     ),
     queryAll<AggregateRow>(
       db,
       `SELECT pe.class_id AS classId, ${projections}
        FROM point_events pe
        INNER JOIN point_batches pb ON pb.id = pe.batch_id
+       INNER JOIN classes c ON c.id = pe.class_id
        WHERE pb.undone_at IS NULL
+         AND pe.undone_at IS NULL
+         AND c.lunch_group_id = ?
          AND pe.created_at >= ?
          AND pe.created_at < ?
        GROUP BY pe.class_id`,
-      [...bucketBindings, window.earliest, window.now],
+      [...bucketBindings, lunchGroupId, window.earliest, window.now],
     ),
     queryOne<BearySettingsRow>(
       db,
@@ -235,7 +362,16 @@ export async function getLeaderboard(now = new Date()) {
               daily_drop_limit AS dailyDropLimit,
               updated_at AS updatedAt
        FROM beary_settings
-       WHERE id = 1`,
+      WHERE id = 1`,
+    ),
+    queryOne<LunchCeremonyRow>(
+      db,
+      `SELECT lunch_group_id AS lunchGroupId,
+              triggered_at AS triggeredAt, reveal_at AS revealAt,
+              ends_at AS endsAt, winner_class_ids AS winnerClassIds
+       FROM lunch_ceremony
+       WHERE id = 1 AND lunch_group_id = ? AND ends_at > ?`,
+      [lunchGroupId, window.now],
     ),
   ]);
 
@@ -248,6 +384,7 @@ export async function getLeaderboard(now = new Date()) {
       id: Number(classroom.id),
       name: classroom.name,
       mascot: classroom.mascot,
+      lunchGroupId: Number(classroom.lunchGroupId),
       avatarKey: classroom.avatarKey,
       color: classroom.color,
       shape: classroom.shape,
@@ -274,6 +411,7 @@ export async function getLeaderboard(now = new Date()) {
   const dailyDropLimit = dailyDropLimitFromRow(settingsRow);
   const bearyDayProgress = await resolveBearyProgress(
     db,
+    lunchGroupId,
     window,
     schoolTotalToday,
     bearyThresholds,
@@ -281,22 +419,24 @@ export async function getLeaderboard(now = new Date()) {
   );
   const stateRow = await queryOne<{ updatedAt: string | null }>(
     db,
-    `SELECT MAX(changed_at) AS updatedAt
-     FROM (
-       SELECT MAX(updated_at) AS changed_at FROM classes
-       UNION ALL
-       SELECT MAX(updated_at) AS changed_at FROM beary_settings
-       UNION ALL
-       SELECT MAX(updated_at) AS changed_at FROM beary_state
-       UNION ALL
-       SELECT MAX(COALESCE(undone_at, created_at)) AS changed_at FROM point_batches
-     )`,
+    `SELECT MAX(
+       COALESCE((SELECT MAX(updated_at) FROM classes), ''),
+       COALESCE((SELECT MAX(updated_at) FROM beary_settings), ''),
+       COALESCE((SELECT MAX(updated_at) FROM beary_group_state), ''),
+       COALESCE((SELECT MAX(COALESCE(undone_at, created_at)) FROM point_batches), ''),
+       COALESCE((SELECT MAX(COALESCE(undone_at, created_at)) FROM point_events), ''),
+       COALESCE((SELECT MAX(triggered_at) FROM lunch_ceremony), ''),
+       COALESCE((SELECT MAX(updated_at) FROM lunch_group_state), '')
+     ) AS updatedAt`,
   );
 
   return {
     classes,
+    lunchGroups: LUNCH_GROUPS.map((group) => ({ ...group })),
+    activeLunchGroupId: lunchGroupId,
     updatedAt: stateRow?.updatedAt ?? window.now,
     schoolTotalToday,
+    lunchCeremony: lunchCeremonyFromRow(ceremonyRow),
     bearyThresholds,
     bearyProgress: {
       dayStartStage: bearyDayProgress.dayStartStage,
@@ -443,15 +583,18 @@ export async function updateBearyThresholds(thresholds: BearyThresholds) {
 
 export async function awardPoints(classIds: number[]) {
   const db = await ensureDatabase();
+  const lunchGroupId = await activeLunchGroupId(db);
   const placeholders = classIds.map(() => "?").join(", ");
   const rows = await queryAll<{ id: number }>(
     db,
-    `SELECT id FROM classes WHERE id IN (${placeholders})`,
-    classIds,
+    `SELECT id
+     FROM classes
+     WHERE lunch_group_id = ? AND id IN (${placeholders})`,
+    [lunchGroupId, ...classIds],
   );
 
   if (rows.length !== classIds.length) {
-    throw new ApiError(400, "One or more selected classes do not exist.");
+    throw new ApiError(400, "Choose classrooms from the active lunch group.");
   }
 
   const batchId = crypto.randomUUID();
@@ -472,6 +615,82 @@ export async function awardPoints(classIds: number[]) {
   ]);
 
   return { batchId, count: classIds.length };
+}
+
+export async function endLunch(now = new Date()) {
+  const db = await ensureDatabase();
+  const lunchGroupId = await activeLunchGroupId(db);
+  const triggeredAt = now.toISOString();
+  const existingCeremony = lunchCeremonyFromRow(await queryOne<LunchCeremonyRow>(
+    db,
+    `SELECT lunch_group_id AS lunchGroupId,
+            triggered_at AS triggeredAt, reveal_at AS revealAt,
+            ends_at AS endsAt, winner_class_ids AS winnerClassIds
+     FROM lunch_ceremony
+     WHERE id = 1 AND lunch_group_id = ? AND ends_at > ?`,
+    [lunchGroupId, triggeredAt],
+  ));
+  const existingQuestionDuration = existingCeremony
+    ? Date.parse(existingCeremony.revealAt) - Date.parse(existingCeremony.triggeredAt)
+    : 0;
+  if (existingCeremony && existingQuestionDuration <= LUNCH_CEREMONY_QUESTION_MS) {
+    return { success: true, ceremony: existingCeremony, alreadyRunning: true };
+  }
+
+  const { today } = leaderboardWindow(now);
+  const totals = await queryAll<{ classId: number; total: number }>(
+    db,
+    `SELECT pe.class_id AS classId, COUNT(*) AS total
+     FROM point_events pe
+     INNER JOIN point_batches pb ON pb.id = pe.batch_id
+     INNER JOIN classes c ON c.id = pe.class_id
+     WHERE pb.undone_at IS NULL
+       AND pe.undone_at IS NULL
+       AND c.lunch_group_id = ?
+       AND pe.created_at >= ?
+       AND pe.created_at < ?
+     GROUP BY pe.class_id
+     ORDER BY total DESC, pe.class_id`,
+    [lunchGroupId, today.start, today.end],
+  );
+  const topScore = count(totals[0]?.total);
+  if (topScore < 1) {
+    throw new ApiError(409, "Award at least one star before ending lunch.");
+  }
+
+  const winnerClassIds = totals
+    .filter((row) => count(row.total) === topScore)
+    .map((row) => Number(row.classId));
+  const revealAt = new Date(now.getTime() + LUNCH_CEREMONY_QUESTION_MS).toISOString();
+  const endsAt = new Date(
+    now.getTime() + LUNCH_CEREMONY_QUESTION_MS + LUNCH_CEREMONY_WINNERS_MS,
+  ).toISOString();
+
+  await prepare(
+    db,
+    `INSERT INTO lunch_ceremony
+       (id, lunch_group_id, triggered_at, reveal_at, ends_at, winner_class_ids)
+     VALUES (1, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       lunch_group_id = excluded.lunch_group_id,
+       triggered_at = excluded.triggered_at,
+       reveal_at = excluded.reveal_at,
+       ends_at = excluded.ends_at,
+       winner_class_ids = excluded.winner_class_ids`,
+    [
+      lunchGroupId,
+      triggeredAt,
+      revealAt,
+      endsAt,
+      JSON.stringify(winnerClassIds),
+    ],
+  ).run();
+
+  return {
+    success: true,
+    ceremony: { triggeredAt, revealAt, endsAt, winnerClassIds },
+    alreadyRunning: false,
+  };
 }
 
 export function validBatchId(value: unknown) {
@@ -515,30 +734,43 @@ export function validExpectedTotal(value: unknown) {
 
 export async function resetToday(expectedTotal: number, now = new Date()) {
   const db = await ensureDatabase();
+  const lunchGroupId = await activeLunchGroupId(db);
   const { today } = leaderboardWindow(now);
   const resetAt = now.toISOString();
-  const resetBatches = await queryAll<{ id: string }>(
+  const resetEvents = await queryAll<{ id: number; batchId: string }>(
     db,
-    `UPDATE point_batches
+    `UPDATE point_events
      SET undone_at = ?
      WHERE undone_at IS NULL
        AND created_at >= ?
        AND created_at < ?
+       AND class_id IN (
+         SELECT id FROM classes WHERE lunch_group_id = ?
+       )
+       AND batch_id IN (
+         SELECT id FROM point_batches WHERE undone_at IS NULL
+       )
        AND ? = (
          SELECT COUNT(*)
          FROM point_events AS active_event
          INNER JOIN point_batches AS active_batch
            ON active_batch.id = active_event.batch_id
+         INNER JOIN classes AS active_class
+           ON active_class.id = active_event.class_id
          WHERE active_batch.undone_at IS NULL
+           AND active_event.undone_at IS NULL
+           AND active_class.lunch_group_id = ?
            AND active_event.created_at >= ?
            AND active_event.created_at < ?
        )
-     RETURNING id`,
+     RETURNING id, batch_id AS batchId`,
     [
       resetAt,
       today.start,
       today.end,
+      lunchGroupId,
       expectedTotal,
+      lunchGroupId,
       today.start,
       today.end,
     ],
@@ -549,15 +781,18 @@ export async function resetToday(expectedTotal: number, now = new Date()) {
     `SELECT COUNT(*) AS total
      FROM point_events pe
      INNER JOIN point_batches pb ON pb.id = pe.batch_id
+     INNER JOIN classes c ON c.id = pe.class_id
      WHERE pb.undone_at IS NULL
+       AND pe.undone_at IS NULL
+       AND c.lunch_group_id = ?
        AND pe.created_at >= ?
        AND pe.created_at < ?`,
-    [today.start, today.end],
+    [lunchGroupId, today.start, today.end],
   );
   const remainingTotal = Number(remaining?.total ?? 0);
   if (
     remainingTotal !== 0 ||
-    (expectedTotal > 0 && resetBatches.length === 0)
+    (expectedTotal > 0 && resetEvents.length === 0)
   ) {
     throw new ApiError(
       409,
@@ -568,12 +803,76 @@ export async function resetToday(expectedTotal: number, now = new Date()) {
   return {
     success: true,
     resetCount: expectedTotal,
-    batchCount: resetBatches.length,
+    batchCount: new Set(resetEvents.map((event) => event.batchId)).size,
+  };
+}
+
+export function validResetAllConfirmation(value: unknown) {
+  if (value !== "RESET ALL STARS") {
+    throw new ApiError(400, "Confirm that every star should be reset.");
+  }
+  return value;
+}
+
+export async function resetAllStars(now = new Date()) {
+  const db = await ensureDatabase();
+  const { today } = leaderboardWindow(now);
+  const resetAt = now.toISOString();
+  const active = await queryOne<{ total: number }>(
+    db,
+    `SELECT COUNT(*) AS total
+     FROM point_events pe
+     INNER JOIN point_batches pb ON pb.id = pe.batch_id
+     WHERE pb.undone_at IS NULL
+       AND pe.undone_at IS NULL`,
+  );
+  const resetCount = count(active?.total);
+
+  await db.batch([
+    prepare(
+      db,
+      `UPDATE point_batches
+       SET undone_at = ?
+       WHERE undone_at IS NULL`,
+      [resetAt],
+    ),
+    prepare(
+      db,
+      `INSERT INTO beary_state (id, stage, day_start, day_end, updated_at)
+       VALUES (1, 'baby', ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         stage = 'baby',
+         day_start = excluded.day_start,
+         day_end = excluded.day_end,
+         updated_at = excluded.updated_at`,
+      [today.start, today.end, resetAt],
+    ),
+    prepare(
+      db,
+      `UPDATE beary_group_state
+       SET stage = 'baby', day_start = ?, day_end = ?, updated_at = ?`,
+      [today.start, today.end, resetAt],
+    ),
+    ...LUNCH_GROUPS.map((group) =>
+      prepare(
+        db,
+        `INSERT OR IGNORE INTO beary_group_state
+           (lunch_group_id, stage, day_start, day_end, updated_at)
+         VALUES (?, 'baby', ?, ?, ?)`,
+        [group.id, today.start, today.end, resetAt],
+      )
+    ),
+  ]);
+
+  return {
+    success: true,
+    resetCount,
   };
 }
 
 export async function getRecentActivity(limit = 20) {
   const db = await ensureDatabase();
+  const lunchGroupId = await activeLunchGroupId(db);
   const { today } = leaderboardWindow();
   const items = await queryAll<{
     id: number;
@@ -597,11 +896,13 @@ export async function getRecentActivity(limit = 20) {
      INNER JOIN point_batches pb ON pb.id = pe.batch_id
      INNER JOIN classes c ON c.id = pe.class_id
      WHERE pb.undone_at IS NULL
+       AND pe.undone_at IS NULL
+       AND c.lunch_group_id = ?
        AND pe.created_at >= ?
        AND pe.created_at < ?
      ORDER BY pe.created_at DESC, pe.id DESC
      LIMIT ?`,
-    [today.start, today.end, limit],
+    [lunchGroupId, today.start, today.end, limit],
   );
 
   return {
@@ -656,13 +957,14 @@ export function normalizedClassMascot(body: Record<string, unknown>) {
 export interface ClassUpdate {
   name?: string;
   avatarKey?: string | null;
+  lunchGroupId?: number;
 }
 
 export function normalizedClassUpdate(
   body: Record<string, unknown>,
   allowId = false,
 ): ClassUpdate {
-  const allowedKeys = new Set(["name", "avatarKey"]);
+  const allowedKeys = new Set(["name", "avatarKey", "lunchGroupId"]);
   if (allowId) allowedKeys.add("id");
   if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
     throw new ApiError(400, "Class details contain an unsupported field.");
@@ -670,8 +972,9 @@ export function normalizedClassUpdate(
 
   const hasName = Object.prototype.hasOwnProperty.call(body, "name");
   const hasAvatarKey = Object.prototype.hasOwnProperty.call(body, "avatarKey");
-  if (!hasName && !hasAvatarKey) {
-    throw new ApiError(400, "Change the classroom name or picture.");
+  const hasLunchGroupId = Object.prototype.hasOwnProperty.call(body, "lunchGroupId");
+  if (!hasName && !hasAvatarKey && !hasLunchGroupId) {
+    throw new ApiError(400, "Change the classroom name, picture, or lunch group.");
   }
 
   const update: ClassUpdate = {};
@@ -687,6 +990,9 @@ export function normalizedClassUpdate(
     } else {
       throw new ApiError(400, "Choose a picture from the avatar library.");
     }
+  }
+  if (hasLunchGroupId) {
+    update.lunchGroupId = validLunchGroupId(body.lunchGroupId);
   }
   return update;
 }
@@ -705,7 +1011,8 @@ export async function updateClass(id: number, update: ClassUpdate) {
   const db = await ensureDatabase();
   const current = await queryOne<ClassRow>(
     db,
-    `SELECT id, name, mascot, avatar_key AS avatarKey, color, shape
+    `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
+            avatar_key AS avatarKey, color, shape
      FROM classes
      WHERE id = ?`,
     [id],
@@ -719,6 +1026,7 @@ export async function updateClass(id: number, update: ClassUpdate) {
   const avatarKey = update.avatarKey === undefined
     ? current.avatarKey
     : update.avatarKey;
+  const lunchGroupId = update.lunchGroupId ?? Number(current.lunchGroupId);
 
   if (name.toLocaleLowerCase("en-US") !== current.name.toLocaleLowerCase("en-US")) {
     const duplicate = await queryOne<{ id: number }>(
@@ -761,16 +1069,20 @@ export async function updateClass(id: number, update: ClassUpdate) {
       statements.push(
         prepare(
           db,
-          "UPDATE classes SET name = ?, avatar_key = ?, updated_at = ? WHERE id = ?",
-          [name, avatarKey, updatedAt, id],
+          `UPDATE classes
+           SET name = ?, avatar_key = ?, lunch_group_id = ?, updated_at = ?
+           WHERE id = ?`,
+          [name, avatarKey, lunchGroupId, updatedAt, id],
         ),
       );
       await db.batch(statements);
     } else {
       await prepare(
         db,
-        "UPDATE classes SET name = ?, avatar_key = ?, updated_at = ? WHERE id = ?",
-        [name, avatarKey, updatedAt, id],
+        `UPDATE classes
+         SET name = ?, avatar_key = ?, lunch_group_id = ?, updated_at = ?
+         WHERE id = ?`,
+        [name, avatarKey, lunchGroupId, updatedAt, id],
       ).run();
     }
   } catch (error) {
@@ -782,7 +1094,8 @@ export async function updateClass(id: number, update: ClassUpdate) {
 
   const classroom = await queryOne<UpdatedClassRow>(
     db,
-    `SELECT id, name, mascot, avatar_key AS avatarKey, color, shape,
+    `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
+            avatar_key AS avatarKey, color, shape,
             updated_at AS updatedAt
      FROM classes
      WHERE id = ?`,
@@ -809,6 +1122,7 @@ export async function renameClass(id: number, name: string) {
 
 export async function createClass(name: string, mascot: string) {
   const db = await ensureDatabase();
+  const lunchGroupId = await activeLunchGroupId(db);
   const preset = CLASSROOM_VISUAL_PRESETS.find(
     (item) => item.mascot === mascot,
   );
@@ -818,9 +1132,11 @@ export async function createClass(name: string, mascot: string) {
 
   const classroom = await queryOne<CreatedClassRow>(
     db,
-    `INSERT INTO classes (id, name, mascot, avatar_key, color, shape, sort_order)
+    `INSERT INTO classes
+       (id, name, mascot, lunch_group_id, avatar_key, color, shape, sort_order)
      SELECT
        COALESCE(MAX(id), 0) + 1,
+       ?,
        ?,
        ?,
        NULL,
@@ -843,6 +1159,7 @@ export async function createClass(name: string, mascot: string) {
        id,
        name,
        mascot,
+       lunch_group_id AS lunchGroupId,
        avatar_key AS avatarKey,
        color,
        shape,
@@ -850,6 +1167,7 @@ export async function createClass(name: string, mascot: string) {
     [
       name,
       preset.mascot,
+      lunchGroupId,
       preset.color,
       preset.shape,
       MAX_CLASSROOMS,
@@ -889,6 +1207,7 @@ export async function createClass(name: string, mascot: string) {
       id: Number(classroom.id),
       name: classroom.name,
       mascot: classroom.mascot,
+      lunchGroupId: Number(classroom.lunchGroupId),
       avatarKey: classroom.avatarKey,
       color: classroom.color,
       shape: classroom.shape,

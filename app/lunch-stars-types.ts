@@ -1,5 +1,6 @@
 import type { BearyThresholds } from "./beary-thresholds";
 import type { BearyStage } from "./beary-stages";
+import type { LunchGroup } from "./lunch-groups";
 
 export type { BearyThresholds } from "./beary-thresholds";
 
@@ -18,6 +19,7 @@ export type LunchClass = {
   id: number;
   name: string;
   mascot: string;
+  lunchGroupId: number;
   avatarKey?: string | null;
   color: string;
   shape?: string;
@@ -30,8 +32,16 @@ export type LunchClass = {
 
 export type LeaderboardPayload = {
   classes: LunchClass[];
+  lunchGroups: LunchGroup[];
+  activeLunchGroupId: LunchGroup["id"];
   updatedAt: string;
   schoolTotalToday: number;
+  lunchCeremony: {
+    triggeredAt: string;
+    revealAt: string;
+    endsAt: string;
+    winnerClassIds: number[];
+  } | null;
   bearyThresholds: BearyThresholds;
   bearyProgress: {
     dayStartStage: BearyStage;
@@ -50,7 +60,7 @@ export type ActivityItem = {
   createdAt: string;
 };
 
-export type Timeframe = "today" | "week" | "month";
+export type Timeframe = "today" | "week";
 
 const classroomFriends = [
   { name: "Sunny Bunnies", mascot: "🐰", avatarKey: "teacher-1", color: "#f2a7ae", shape: "heart" },
@@ -64,6 +74,7 @@ const classroomFriends = [
 export const fallbackClasses: LunchClass[] = classroomFriends.map((classroom, index) => ({
   id: index + 1,
   ...classroom,
+  lunchGroupId: 1,
   today: 0,
   week: 0,
   month: 0,

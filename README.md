@@ -1,6 +1,6 @@
 # Lunch Stars
 
-Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early elementary classrooms. Teachers can select one or more classrooms, award one star to each, undo mistakes, and see recent activity. The read-only kid board updates automatically and shows today, this week, and this month without collecting any student information.
+Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early elementary classrooms. Teachers can select one or more classrooms, award one star to each, and undo mistakes. The read-only kid board updates automatically and shows today and this week without collecting any student information.
 
 ## What is included
 
@@ -8,9 +8,12 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - Teacher PIN with a signed, secure session cookie
 - Multi-class star awards and one-tap batch undo
 - Event history stored in Cloudflare D1
-- Chicago-time daily, weekly, and monthly totals
-- Protected classroom creation plus name and avatar reassignment in the teacher corner
-- A guarded “Reset today” control; normal daily totals roll over automatically at midnight Central Time
+- Chicago-time daily and weekly leaderboard totals
+- Three independent lunch groups—Kindergarten, 1st Grade, and 2nd Grade—with a teacher-controlled active group that also switches the projected board
+- Three protected lunch groups; switching the active group scopes both scoring and classroom setup, and existing classrooms begin in Kindergarten
+- Compact classroom creation plus inline label and image-only avatar editing in the teacher corner
+- Guarded controls to reset today or clear every recorded star and return Beary to Baby; normal daily totals roll over automatically at midnight Central Time
+- A teacher-triggered End Lunch finale that briefly builds suspense, then celebrates every classroom tied for the day’s most stars
 - Full-screen child display that picks up phone awards in about 0–1.5 seconds while projected
 - A projector-first stage with tall mascot leaderboard lanes and compact child-facing controls
 - Vertical classroom lanes that glide sideways into their new order after an award
@@ -49,7 +52,7 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
-`classes` stores classroom labels, picture friends, and the selected teacher-avatar key. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual reset marks today’s active batches as undone instead of deleting their records. `beary_settings` stores stage goals and the optional daily minimum; `beary_state` stores only Beary’s stage at the start of the current tracked day. Weekends are tracked whenever the board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the selected teacher-avatar key, and one lunch-group assignment. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals and optional daily minimum; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
 
 ## Adding another avatar
 
@@ -95,7 +98,7 @@ The app is prepared for Cloudflare Workers and D1. A `workers.dev` address, Work
 
 Cloudflare returns a free `https://lunch-stars.<your-subdomain>.workers.dev` address. A custom domain is optional and is the only part that may cost money if the school does not already own one.
 
-For an extra layer of staff protection, Cloudflare Access can cover `/teacher`, `/api/auth`, `/api/points`, `/api/classes`, and `/api/activity`. Keep `/` and `/api/leaderboard` public if children need to view the board directly.
+For an extra layer of staff protection, Cloudflare Access can cover `/teacher`, `/api/auth`, `/api/points`, `/api/classes`, `/api/lunch-groups`, and `/api/activity`. Keep `/` and `/api/leaderboard` public if children need to view the board directly.
 
 ## Privacy and child safety
 

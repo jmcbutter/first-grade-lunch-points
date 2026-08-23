@@ -4,7 +4,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  type ActivityItem,
   type LeaderboardPayload,
   type LunchClass,
 } from "../lunch-stars-types";
@@ -31,6 +30,12 @@ import {
   validBearyThresholds,
   type BearyStage,
 } from "../beary-stages";
+import {
+  DEFAULT_LUNCH_GROUP_ID,
+  isLunchGroupId,
+  LUNCH_GROUPS,
+  type LunchGroup,
+} from "../lunch-groups";
 
 type AuthState = "checking" | "signed-out" | "signed-in";
 
@@ -41,16 +46,6 @@ async function getErrorMessage(response: Response, fallback: string) {
   } catch {
     return fallback;
   }
-}
-
-function formatTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Just now";
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/Chicago",
-  }).format(date);
 }
 
 function LoginCard({ onSignedIn }: { onSignedIn: () => void }) {
@@ -163,31 +158,58 @@ function ClassroomEditorRow({
   const [name, setName] = useState(classroom.name);
   const [avatarKey, setAvatarKey] = useState<string | null>(classroom.avatarKey ?? null);
   const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
+  const avatarMenuRef = useRef<HTMLDivElement | null>(null);
+  const avatarButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const normalized = name.trim().replace(/\s+/g, " ");
-  const hasChanges = Boolean(normalized) && (
-    normalized !== classroom.name || avatarKey !== (classroom.avatarKey ?? null)
-  );
+  const hasNameChanges = Boolean(normalized) && normalized !== classroom.name;
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!hasChanges || isSaving) return;
+  useEffect(() => {
+    if (!isAvatarPickerOpen) return;
+
+    avatarMenuRef.current
+      ?.querySelector<HTMLButtonElement>('.class-avatar-popover [aria-pressed="true"]')
+      ?.focus();
+
+    const closeWhenClickingAway = (event: PointerEvent) => {
+      if (!avatarMenuRef.current?.contains(event.target as Node)) {
+        setIsAvatarPickerOpen(false);
+      }
+    };
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsAvatarPickerOpen(false);
+      avatarButtonRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", closeWhenClickingAway);
+    document.addEventListener("keydown", closeWithEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeWhenClickingAway);
+      document.removeEventListener("keydown", closeWithEscape);
+    };
+  }, [isAvatarPickerOpen]);
+
+  async function saveChange(update: { name?: string; avatarKey?: string | null }) {
+    if (isSaving) return false;
     setIsSaving(true);
     setStatus("");
+    setError("");
     try {
       const response = await fetch(`/api/classes/${classroom.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: normalized, avatarKey }),
+        body: JSON.stringify(update),
       });
       if (response.status === 401) {
         onSignedOut();
-        return;
+        return false;
       }
       if (!response.ok) {
-        setStatus(await getErrorMessage(response, "Could not save that classroom."));
-        return;
+        setError(await getErrorMessage(response, "Could not save that classroom."));
+        return false;
       }
       const result = (await response.json()) as {
         swappedWithId?: number | null;
@@ -198,100 +220,143 @@ function ClassroomEditorRow({
         result.updatedClassIds ?? [classroom.id],
       );
       await onSaved();
-      setStatus(result.swappedWithId ? "Saved — classroom pictures swapped." : "Saved");
+      setStatus(result.swappedWithId ? "Classroom pictures swapped." : "Saved.");
       window.setTimeout(() => setStatus(""), 1800);
+      return true;
     } catch {
-      setStatus("Could not save that classroom.");
+      setError("Could not save that classroom.");
+      return false;
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function saveName() {
+    if (!name.trim()) {
+      setName(classroom.name);
+      setError("A classroom label is required.");
+      return;
+    }
+    if (!hasNameChanges) {
+      setName(classroom.name);
+      return;
+    }
+    const saved = await saveChange({ name: normalized });
+    if (saved) setName(normalized);
+  }
+
+  async function chooseAvatar(nextAvatarKey: string | null) {
+    setIsAvatarPickerOpen(false);
+    if (nextAvatarKey === avatarKey || isSaving) return;
+    const previousAvatarKey = avatarKey;
+    setAvatarKey(nextAvatarKey);
+    const saved = await saveChange({ avatarKey: nextAvatarKey });
+    if (!saved) setAvatarKey(previousAvatarKey);
   }
 
   return (
     <form
       className="classroom-editor"
       style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
-      onSubmit={save}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void saveName();
+      }}
     >
-      <div className={`classroom-editor__preview shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-        <ClassroomAvatar avatarKey={avatarKey} mascot={classroom.mascot} />
+      <div className="classroom-avatar-menu" ref={avatarMenuRef}>
+        <button
+          className={`classroom-editor__preview shape-${classroom.shape ?? "circle"}`}
+          type="button"
+          aria-label={`Change avatar for ${classroom.name}`}
+          aria-haspopup="dialog"
+          aria-expanded={isAvatarPickerOpen}
+          disabled={isSaving}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => setIsAvatarPickerOpen((current) => !current)}
+          ref={avatarButtonRef}
+        >
+          <ClassroomAvatar avatarKey={avatarKey} mascot={classroom.mascot} />
+        </button>
+        {isAvatarPickerOpen ? (
+          <div
+            className="class-avatar-popover"
+            role="dialog"
+            aria-label={`Choose an avatar for ${classroom.name}`}
+          >
+            <button
+              className={avatarKey === null ? "is-selected" : ""}
+              type="button"
+              aria-label="Use the animal friend"
+              aria-pressed={avatarKey === null}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => void chooseAvatar(null)}
+            >
+              <span className="class-avatar-picker__picture" aria-hidden="true">
+                <ClassroomAvatar avatarKey={null} mascot={classroom.mascot} />
+              </span>
+            </button>
+            {CLASSROOM_AVATAR_OPTIONS.map((option) => {
+              const owner = classes.find(
+                (item) => item.id !== classroom.id && item.avatarKey === option.key,
+              );
+              return (
+                <button
+                  className={`${avatarKey === option.key ? "is-selected" : ""}${owner ? " is-used" : ""}`}
+                  type="button"
+                  aria-label={`${option.label}${owner ? `, currently used by ${owner.name}; choosing it swaps their avatars` : ""}`}
+                  aria-pressed={avatarKey === option.key}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => void chooseAvatar(option.key)}
+                  key={option.key}
+                >
+                  <span className="class-avatar-picker__picture" aria-hidden="true">
+                    <ClassroomAvatar avatarKey={option.key} mascot={classroom.mascot} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
       <label className="classroom-editor__name" htmlFor={`class-name-${classroom.id}`}>
-        Classroom label
+        <span className="sr-only">Classroom label</span>
         <input
           id={`class-name-${classroom.id}`}
           value={name}
           maxLength={40}
+          disabled={isSaving}
+          aria-invalid={Boolean(error)}
           onChange={(event) => {
             setName(event.target.value);
             setStatus("");
+            setError("");
           }}
+          onBlur={() => void saveName()}
         />
       </label>
-      <fieldset className="class-avatar-picker">
-        <legend>Classroom avatar</legend>
-        <div>
-          <label className={avatarKey === null ? "is-selected" : ""}>
-            <input
-              type="radio"
-              name={`class-avatar-${classroom.id}`}
-              checked={avatarKey === null}
-              onChange={() => {
-                setAvatarKey(null);
-                setStatus("");
-              }}
-            />
-            <span className="class-avatar-picker__picture" aria-hidden="true">
-              <ClassroomAvatar avatarKey={null} mascot={classroom.mascot} />
-            </span>
-            <small>Animal friend</small>
-          </label>
-          {CLASSROOM_AVATAR_OPTIONS.map((option) => {
-            const owner = classes.find(
-              (item) => item.id !== classroom.id && item.avatarKey === option.key,
-            );
-            return (
-              <label
-                className={avatarKey === option.key ? "is-selected" : ""}
-                key={option.key}
-              >
-                <input
-                  type="radio"
-                  name={`class-avatar-${classroom.id}`}
-                  value={option.key}
-                  checked={avatarKey === option.key}
-                  aria-label={`${option.label}${owner ? `, currently with ${owner.name}; choosing it swaps their pictures` : ""}`}
-                  onChange={() => {
-                    setAvatarKey(option.key);
-                    setStatus("");
-                  }}
-                />
-                <span className="class-avatar-picker__picture" aria-hidden="true">
-                  <ClassroomAvatar avatarKey={option.key} mascot={classroom.mascot} />
-                </span>
-                <small>{owner ? `With ${owner.name}` : option.label}</small>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      <div className="classroom-editor__actions">
-        <small role="status">{status}</small>
-        <button type="submit" disabled={isSaving || !hasChanges}>
-          {isSaving ? "Saving…" : "Save classroom"}
-        </button>
-      </div>
+      <span className="sr-only" role="status">{isSaving ? "Saving classroom." : status}</span>
+      {error ? <p className="classroom-editor__error" role="alert">{error}</p> : null}
     </form>
   );
 }
 
-function AddClassroomForm({
+function nextClassroomName(classes: LunchClass[]) {
+  const usedNames = new Set(classes.map((classroom) => classroom.name.toLocaleLowerCase("en-US")));
+  if (!usedNames.has("new classroom")) return "New classroom";
+  for (let suffix = 2; suffix <= MAX_CLASSROOMS + 1; suffix += 1) {
+    const candidate = `New classroom ${suffix}`;
+    if (!usedNames.has(candidate.toLocaleLowerCase("en-US"))) return candidate;
+  }
+  return `New classroom ${classes.length + 1}`;
+}
+
+function AddClassroomButton({
   classes,
   onAdded,
   onSignedOut,
 }: {
   classes: LunchClass[];
-  onAdded: () => Promise<void>;
+  onAdded: (classroomId?: number) => Promise<void>;
   onSignedOut: () => void;
 }) {
   const usedMascots = useMemo(
@@ -302,28 +367,21 @@ function AddClassroomForm({
     () => CLASSROOM_VISUAL_PRESETS.filter((preset) => !usedMascots.has(preset.mascot)),
     [usedMascots],
   );
-  const [name, setName] = useState("");
-  const [mascot, setMascot] = useState("");
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const isAtLimit = classes.length >= MAX_CLASSROOMS;
-  const selectedMascot = availablePresets.some((preset) => preset.mascot === mascot)
-    ? mascot
-    : availablePresets[0]?.mascot ?? "";
+  const selectedMascot = availablePresets[0]?.mascot ?? "";
 
-  async function addClassroom(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const normalized = name.trim().replace(/\s+/g, " ");
-    if (!normalized || !selectedMascot || isAdding || isAtLimit) return;
+  async function addClassroom() {
+    if (!selectedMascot || isAdding || isAtLimit) return;
+    const name = nextClassroomName(classes);
     setIsAdding(true);
-    setStatus("");
     setError("");
     try {
       const response = await fetch("/api/classes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: normalized, mascot: selectedMascot }),
+        body: JSON.stringify({ name, mascot: selectedMascot }),
       });
       if (response.status === 401) {
         onSignedOut();
@@ -336,9 +394,7 @@ function AddClassroomForm({
       const payload = (await response.json()) as { class?: { id?: number; name?: string; mascot?: string } };
       const createdId = payload.class?.id;
       announceLunchStarsChange("class-added", createdId ? [createdId] : undefined);
-      setName("");
-      setStatus(`${payload.class?.mascot ?? selectedMascot} ${payload.class?.name ?? normalized} is ready!`);
-      await onAdded();
+      await onAdded(createdId);
     } catch {
       setError("Could not add that classroom. Please try again.");
     } finally {
@@ -346,83 +402,22 @@ function AddClassroomForm({
     }
   }
 
-  if (isAtLimit || availablePresets.length === 0) {
-    return (
-      <div className="classroom-limit" role="status">
-        <span aria-hidden="true">🎉</span>
-        <div>
-          <strong>All {MAX_CLASSROOMS} classroom friends are ready.</strong>
-          <small>You can still change their labels and pictures below.</small>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <form className="add-classroom" onSubmit={addClassroom}>
-      <div className="add-classroom__heading">
-        <span aria-hidden="true">➕</span>
-        <div>
-          <h3>Add a classroom friend</h3>
-          <p>Use a room or teacher name—no student names.</p>
-        </div>
-      </div>
-      <label className="add-classroom__name" htmlFor="new-class-name">
-        Classroom label
-        <input
-          id="new-class-name"
-          value={name}
-          maxLength={40}
-          placeholder="For example: Room 104"
-          onChange={(event) => {
-            setName(event.target.value);
-            setError("");
-            setStatus("");
-          }}
-          required
-        />
-      </label>
-      <fieldset className="mascot-picker">
-        <legend>Choose a picture friend</legend>
-        <div>
-          {CLASSROOM_VISUAL_PRESETS.map((preset) => {
-            const isUsed = usedMascots.has(preset.mascot);
-            return (
-              <label
-                className={`${selectedMascot === preset.mascot ? "is-selected" : ""}${isUsed ? " is-used" : ""}`}
-                style={{ "--class-color": preset.color } as React.CSSProperties}
-                key={preset.mascot}
-              >
-                <input
-                  type="radio"
-                  name="new-class-mascot"
-                  value={preset.mascot}
-                  checked={selectedMascot === preset.mascot}
-                  disabled={isUsed}
-                  aria-label={`${preset.label} picture friend${isUsed ? ", already in use" : ""}`}
-                  onChange={() => {
-                    setMascot(preset.mascot);
-                    setError("");
-                    setStatus("");
-                  }}
-                />
-                <span className={`shape-${preset.shape}`} aria-hidden="true">{preset.mascot}</span>
-                <small>{isUsed ? "In use" : preset.label}</small>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      <div className="add-classroom__actions">
-        <div aria-live="polite">
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
-          {status ? <p className="form-success" role="status">{status}</p> : null}
-        </div>
-        <button type="submit" disabled={isAdding || !name.trim() || !selectedMascot}>
-          {isAdding ? "Adding…" : "Add classroom"}
-        </button>
-      </div>
-    </form>
+    <div className="add-classroom-action">
+      <button
+        type="button"
+        disabled={isAdding || isAtLimit || !selectedMascot}
+        onClick={() => void addClassroom()}
+      >
+        <span aria-hidden="true">＋</span>
+        {isAdding
+          ? "Adding classroom…"
+          : isAtLimit || !selectedMascot
+            ? `All ${MAX_CLASSROOMS} classrooms added`
+            : "Add classroom"}
+      </button>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+    </div>
   );
 }
 
@@ -689,7 +684,13 @@ function BearyStageSettings({
 
 function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [classes, setClasses] = useState<LunchClass[]>([]);
-  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [allClasses, setAllClasses] = useState<LunchClass[]>([]);
+  const [lunchGroups, setLunchGroups] = useState<LunchGroup[]>(
+    LUNCH_GROUPS.map((group) => ({ ...group })),
+  );
+  const [activeLunchGroupId, setActiveLunchGroupId] = useState<number>(
+    DEFAULT_LUNCH_GROUP_ID,
+  );
   const [bearyThresholds, setBearyThresholds] = useState<BearyThresholds>({
     ...DEFAULT_BEARY_THRESHOLDS,
   });
@@ -702,31 +703,85 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isAwarding, setIsAwarding] = useState(false);
   const [isUndoing, setIsUndoing] = useState(false);
+  const [isEndingLunch, setIsEndingLunch] = useState(false);
+  const [isSwitchingLunchGroup, setIsSwitchingLunchGroup] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
+  const [isResettingAll, setIsResettingAll] = useState(false);
+  const [isConfirmingAllReset, setIsConfirmingAllReset] = useState(false);
   const [lastAwardBatchId, setLastAwardBatchId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [celebration, setCelebration] = useState<LunchClass[]>([]);
   const celebrationTimer = useRef<number | null>(null);
+  const activeLunchGroupIdRef = useRef<number>(DEFAULT_LUNCH_GROUP_ID);
   const resetCancelButton = useRef<HTMLButtonElement | null>(null);
+  const resetAllCancelButton = useRef<HTMLButtonElement | null>(null);
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [leaderboardResponse, activityResponse] = await Promise.all([
+      const [leaderboardResponse, lunchGroupsResponse] = await Promise.all([
         fetch("/api/leaderboard", { cache: "no-store" }),
-        fetch("/api/activity", { cache: "no-store" }),
+        fetch("/api/lunch-groups", { cache: "no-store" }),
       ]);
-      if (leaderboardResponse.status === 401 || activityResponse.status === 401) {
+      if (
+        leaderboardResponse.status === 401
+        || lunchGroupsResponse.status === 401
+      ) {
         onSignedOut();
         return;
       }
-      if (!leaderboardResponse.ok || !activityResponse.ok) {
+      if (!leaderboardResponse.ok || !lunchGroupsResponse.ok) {
         throw new Error("Could not load the teacher corner");
       }
       const leaderboard = (await leaderboardResponse.json()) as LeaderboardPayload;
-      const activityPayload = (await activityResponse.json()) as { items?: ActivityItem[] };
-      setClasses(leaderboard.classes ?? []);
+      const lunchGroupSetup = (await lunchGroupsResponse.json()) as {
+        activeLunchGroupId?: number;
+        lunchGroups?: LunchGroup[];
+        classes?: Array<Pick<
+          LunchClass,
+          "id" | "name" | "mascot" | "lunchGroupId" | "avatarKey" | "color" | "shape"
+        >>;
+      };
+      const activeClasses = leaderboard.classes ?? [];
+      const activeClassesById = new Map(
+        activeClasses.map((classroom) => [classroom.id, classroom]),
+      );
+      const everyClass = (lunchGroupSetup.classes ?? []).map((classroom) =>
+        activeClassesById.get(classroom.id) ?? {
+          ...classroom,
+          today: 0,
+          week: 0,
+          month: 0,
+          daily: [],
+          weekly: [],
+        }
+      );
+      setClasses(activeClasses);
+      setAllClasses(everyClass);
+      setLunchGroups(
+        Array.isArray(lunchGroupSetup.lunchGroups)
+          ? lunchGroupSetup.lunchGroups
+          : LUNCH_GROUPS.map((group) => ({ ...group })),
+      );
+      const reportedActiveGroupId = leaderboard.activeLunchGroupId
+        ?? lunchGroupSetup.activeLunchGroupId;
+      const nextActiveGroupId = isLunchGroupId(reportedActiveGroupId)
+        ? reportedActiveGroupId
+        : DEFAULT_LUNCH_GROUP_ID;
+      if (activeLunchGroupIdRef.current !== nextActiveGroupId) {
+        setSelectedIds(new Set());
+        setCelebration([]);
+        setLastAwardBatchId(null);
+        setIsConfirmingReset(false);
+      } else {
+        const activeClassIds = new Set(activeClasses.map((classroom) => classroom.id));
+        setSelectedIds((current) => new Set(
+          [...current].filter((classId) => activeClassIds.has(classId)),
+        ));
+      }
+      activeLunchGroupIdRef.current = nextActiveGroupId;
+      setActiveLunchGroupId(nextActiveGroupId);
       setBearyThresholds(normalizeBearyThresholds(leaderboard.bearyThresholds));
       setBearyProgress({
         dayStartStage: isBearyStage(leaderboard.bearyProgress?.dayStartStage)
@@ -740,7 +795,6 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           ? Number(leaderboard.bearyProgress.dailyDropLimit)
           : DEFAULT_BEARY_DAILY_DROP_LIMIT,
       });
-      setActivity(activityPayload.items ?? []);
       setError("");
     } catch {
       setError("The latest scores could not be loaded. Try refreshing.");
@@ -776,6 +830,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     if (isConfirmingReset) resetCancelButton.current?.focus();
   }, [isConfirmingReset]);
 
+  useEffect(() => {
+    if (isConfirmingAllReset) resetAllCancelButton.current?.focus();
+  }, [isConfirmingAllReset]);
+
   const todayTotal = useMemo(
     () => classes.reduce((sum, classroom) => sum + classroom.today, 0),
     [classes],
@@ -785,6 +843,43 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     () => classes.filter((classroom) => selectedIds.has(classroom.id)),
     [classes, selectedIds],
   );
+
+  const activeLunchGroup = lunchGroups.find(
+    (group) => group.id === activeLunchGroupId,
+  ) ?? LUNCH_GROUPS[0];
+
+  async function switchLunchGroup(lunchGroupId: LunchGroup["id"]) {
+    if (isSwitchingLunchGroup || lunchGroupId === activeLunchGroupId) return;
+    setIsSwitchingLunchGroup(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/lunch-groups", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ activeLunchGroupId: lunchGroupId }),
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setError(await getErrorMessage(response, "That lunch group could not be opened."));
+        return;
+      }
+      setSelectedIds(new Set());
+      setCelebration([]);
+      setLastAwardBatchId(null);
+      setIsConfirmingReset(false);
+      setActiveLunchGroupId(lunchGroupId);
+      announceLunchStarsChange("lunch-group-changed");
+      await loadDashboard();
+    } catch {
+      setError("That lunch group could not be opened. Please try again.");
+    } finally {
+      setIsSwitchingLunchGroup(false);
+    }
+  }
 
   function toggleClass(id: number) {
     setMessage("");
@@ -872,7 +967,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   async function resetTodayStars() {
-    if (isResetting || todayTotal === 0) return;
+    if (isResetting || isResettingAll || todayTotal === 0) return;
     const expectedTotal = todayTotal;
     setIsResetting(true);
     setError("");
@@ -913,6 +1008,80 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     }
   }
 
+  async function resetEveryStar() {
+    if (isResettingAll || isResetting) return;
+    setIsResettingAll(true);
+    setError("");
+    try {
+      const response = await fetch("/api/points/reset-all", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirmation: "RESET ALL STARS" }),
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setError(await getErrorMessage(response, "All stars could not be reset."));
+        setIsConfirmingAllReset(false);
+        await loadDashboard();
+        return;
+      }
+      if (celebrationTimer.current !== null) {
+        window.clearTimeout(celebrationTimer.current);
+        celebrationTimer.current = null;
+      }
+      setSelectedIds(new Set());
+      setCelebration([]);
+      setLastAwardBatchId(null);
+      setIsConfirmingReset(false);
+      setIsConfirmingAllReset(false);
+      setMessage("All stars were reset. Beary is back to Baby Beary.");
+      announceLunchStarsChange("points-reset");
+      await loadDashboard();
+    } catch {
+      setError("All stars could not be reset. Please try again.");
+    } finally {
+      setIsResettingAll(false);
+    }
+  }
+
+  async function endLunch() {
+    if (isEndingLunch || todayTotal === 0) return;
+    setIsEndingLunch(true);
+    setError("");
+    try {
+      const response = await fetch("/api/lunch/end", { method: "POST" });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setError(await getErrorMessage(response, "The End Lunch celebration could not start."));
+        await loadDashboard();
+        return;
+      }
+      const result = (await response.json()) as {
+        ceremony?: LeaderboardPayload["lunchCeremony"];
+      };
+      const winnerIds = result.ceremony?.winnerClassIds ?? [];
+      const winnerNames = classes
+        .filter((classroom) => winnerIds.includes(classroom.id))
+        .map((classroom) => classroom.name);
+      announceLunchStarsChange("lunch-ended", winnerIds);
+      setMessage(
+        winnerNames.length > 0
+          ? `End Lunch started for ${winnerNames.join(" and ")}!`
+          : "End Lunch started on the kid board!",
+      );
+    } catch {
+      setError("The End Lunch celebration could not start. Please try again.");
+    } finally {
+      setIsEndingLunch(false);
+    }
+  }
+
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     onSignedOut();
@@ -922,7 +1091,6 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     <div className="teacher-dashboard">
       <header className="teacher-topbar">
         <Link className="brand brand--small" href="/">
-          <span className="brand__sun" aria-hidden="true">☀</span>
           <span><strong>Lunch Stars</strong><small>Teacher corner</small></span>
         </Link>
         <div>
@@ -934,41 +1102,32 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       </header>
 
       <main className="teacher-content">
-        <section className="teacher-intro">
+        <section className="lunch-group-switcher" aria-labelledby="lunch-group-title">
           <div>
-            <p className="eyebrow">Fast lunchtime scoring</p>
-            <h1>Who earned a star?</h1>
-            <p>Tap one or more classroom friends, then send one star to each.</p>
+            <p className="eyebrow">Now scoring</p>
+            <h2 id="lunch-group-title">{activeLunchGroup.name}</h2>
+            <p>The kid board follows this selection automatically.</p>
           </div>
-          <div className="today-mini-total" aria-label={`${todayTotal} total stars today`}>
-            <span aria-hidden="true">⭐</span>
-            <strong>{todayTotal}</strong>
-            <small>together today</small>
+          <div className="lunch-group-switcher__choices" role="group" aria-label="Choose the active lunch group">
+            {lunchGroups.map((group) => (
+              <button
+                className={group.id === activeLunchGroupId ? "is-active" : ""}
+                type="button"
+                aria-pressed={group.id === activeLunchGroupId}
+                disabled={isSwitchingLunchGroup}
+                onClick={() => void switchLunchGroup(group.id)}
+                key={group.id}
+              >
+                {group.name}
+              </button>
+            ))}
           </div>
         </section>
 
         {error ? <div className="notice notice--error" role="alert">{error}</div> : null}
         {message ? <div className="notice notice--success" role="status">{message}</div> : null}
 
-        <section className="award-panel" aria-labelledby="award-title">
-          <div className="panel-heading">
-            <div>
-              <span className="step-badge">1</span>
-              <div>
-                <h2 id="award-title">Pick classrooms</h2>
-                <p>Tap again to unpick.</p>
-              </div>
-            </div>
-            <button
-              className="clear-button"
-              type="button"
-              onClick={() => setSelectedIds(new Set())}
-              disabled={selectedIds.size === 0}
-            >
-              Clear picks
-            </button>
-          </div>
-
+        <section className="award-panel" aria-label={`Give stars to ${activeLunchGroup.name} classrooms`}>
           {isLoading ? (
             <div className="teacher-loading" role="status">Gathering today’s stars…</div>
           ) : (
@@ -979,27 +1138,43 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                   selected={selectedIds.has(classroom.id)}
                   justAwarded={celebration.some((item) => item.id === classroom.id)}
                   onToggle={() => toggleClass(classroom.id)}
-                  key={classroom.id}
+                  key={`${classroom.id}-${classroom.name}-${classroom.avatarKey ?? "animal"}`}
                 />
               ))}
+              {classes.length === 0 ? (
+                <p className="teacher-class-grid__empty">
+                  No classrooms are set up for {activeLunchGroup.name} yet. Add one below.
+                </p>
+              ) : null}
             </div>
           )}
 
           <div className="award-dock">
             <div className="award-dock__selection" aria-live="polite">
-              <span className="step-badge">2</span>
-              <div>
-                <strong>
-                  {selectedIds.size === 0
-                    ? "Pick a classroom"
-                    : `${selectedIds.size} ${selectedIds.size === 1 ? "classroom" : "classrooms"} ready`}
-                </strong>
-                <span>
-                  {selectedClasses.length > 0
-                    ? selectedClasses.map((classroom) => classroom.mascot).join("  ")
-                    : "No stars sent yet"}
-                </span>
-              </div>
+              <strong>
+                {selectedIds.size === 0
+                  ? "Pick a classroom above"
+                  : selectedIds.size === 1
+                    ? "Selected classroom"
+                    : "Selected classrooms"}
+              </strong>
+              {selectedClasses.length > 0 ? (
+                <div className="award-dock__picks">
+                  {selectedClasses.map((classroom) => (
+                    <span
+                      style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
+                      key={classroom.id}
+                    >
+                      <span className={`shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
+                        <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+                      </span>
+                      <b>{classroom.name}</b>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <small>Tap one or more teachers to choose them.</small>
+              )}
             </div>
             <button
               className="award-button"
@@ -1013,19 +1188,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 : selectedIds.size > 1
                   ? `Give 1 star to each`
                   : "Give 1 star"}
-            </button>
+              </button>
           </div>
-        </section>
 
-        <section className="activity-panel" aria-labelledby="activity-title">
-          <div className="panel-heading">
-            <div>
-              <span className="step-badge step-badge--mint" aria-hidden="true">↺</span>
-              <div>
-                <h2 id="activity-title">Just happened</h2>
-                <p>The newest lunchtime stars.</p>
-              </div>
-            </div>
+          <div className="award-panel__final-actions">
             <button
               className="undo-button"
               type="button"
@@ -1034,44 +1200,44 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             >
               {isUndoing ? "Undoing…" : "Undo my last stars"}
             </button>
+            <button
+              className="end-lunch-button"
+              type="button"
+              onClick={endLunch}
+              disabled={todayTotal === 0 || isEndingLunch}
+            >
+              <span aria-hidden="true">🏁</span>
+              {isEndingLunch ? "Starting finale…" : "End Lunch"}
+            </button>
           </div>
-          {activity.length === 0 ? (
-            <div className="empty-activity"><span aria-hidden="true">🌤️</span> Today’s stars will appear here.</div>
-          ) : (
-            <ol className="activity-list">
-              {activity.slice(0, 8).map((item) => (
-                <li key={item.id}>
-                  <span className="activity-list__mascot" aria-hidden="true">
-                    <ClassroomAvatar avatarKey={item.avatarKey} mascot={item.mascot} />
-                  </span>
-                  <span><strong>{item.className}</strong><small>earned a lunchtime star</small></span>
-                  <time dateTime={item.createdAt}>{formatTime(item.createdAt)}</time>
-                </li>
-              ))}
-            </ol>
-          )}
         </section>
 
         <details className="classroom-settings">
           <summary>
             <span aria-hidden="true">✏️</span>
             Classrooms
-            <small>{classes.length} of {MAX_CLASSROOMS} ready</small>
+            <small>{activeLunchGroup.name} · {classes.length} ready</small>
           </summary>
           <div className="classroom-settings__content">
-            <AddClassroomForm classes={classes} onAdded={loadDashboard} onSignedOut={onSignedOut} />
-            <p>Change a label or choose a picture. Picking a portrait that is already in use swaps the two classroom pictures.</p>
+            <p>Add or edit classrooms in {activeLunchGroup.name}. Click an avatar to change it; faded avatars are already in use and will swap places when chosen.</p>
             <div className="classroom-editor-list">
               {classes.map((classroom) => (
                 <ClassroomEditorRow
                   classroom={classroom}
-                  classes={classes}
+                  classes={allClasses}
                   onSaved={loadDashboard}
                   onSignedOut={onSignedOut}
-                  key={`${classroom.id}-${classroom.name}-${classroom.avatarKey ?? "animal"}`}
+                  key={classroom.id}
                 />
               ))}
             </div>
+            <AddClassroomButton
+              classes={allClasses}
+              onAdded={async () => {
+                await loadDashboard();
+              }}
+              onSignedOut={onSignedOut}
+            />
           </div>
         </details>
 
@@ -1093,18 +1259,18 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           <div className="today-reset__content">
             <div>
               <strong>No daily reset is normally needed.</strong>
-              <p>Today automatically starts at zero at midnight Central Time. Week and month history stays available.</p>
+              <p>Today automatically starts at zero at midnight Central Time. This week’s total stays available.</p>
             </div>
             {isConfirmingReset ? (
               <div className="today-reset__confirm" role="group" aria-label="Confirm today’s star reset">
-                <strong>Reset all {todayTotal} {todayTotal === 1 ? "star" : "stars"} now?</strong>
-                <p>This also removes today’s stars from the week and month totals. This cannot be undone here.</p>
+                <strong>Reset all {todayTotal} {todayTotal === 1 ? "star" : "stars"} for {activeLunchGroup.name} now?</strong>
+                <p>This removes this group’s stars from today and this week. Other lunch groups are not affected.</p>
                 <div>
                   <button
                     className="danger-button"
                     type="button"
                     onClick={resetTodayStars}
-                    disabled={isResetting}
+                    disabled={isResetting || isResettingAll}
                   >
                     {isResetting ? "Resetting…" : `Yes, reset ${todayTotal}`}
                   </button>
@@ -1123,7 +1289,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 className="reset-today-button"
                 type="button"
                 onClick={() => setIsConfirmingReset(true)}
-                disabled={todayTotal === 0}
+                disabled={todayTotal === 0 || isResettingAll}
               >
                 {todayTotal === 0
                   ? "Today is already at zero"
@@ -1132,6 +1298,61 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             )}
           </div>
         </details>
+
+        <details className="today-reset all-stars-reset">
+          <summary>
+            <span aria-hidden="true">⚠️</span>
+            All stars
+            <small>Clear every score and reset Beary</small>
+          </summary>
+          <div className="today-reset__content">
+            <div>
+              <strong>Start Lunch Stars over completely.</strong>
+              <p>This clears every classroom’s today, this week, and earlier totals. Classroom setup and Beary’s goals stay saved.</p>
+            </div>
+            {isConfirmingAllReset ? (
+              <div className="today-reset__confirm" role="group" aria-label="Confirm all-star reset">
+                <strong>Reset every recorded star and return Beary to Baby Beary?</strong>
+                <p>This affects every classroom and cannot be undone here.</p>
+                <div>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    onClick={resetEveryStar}
+                    disabled={isResettingAll || isResetting}
+                  >
+                    {isResettingAll ? "Resetting everything…" : "Yes, reset everything"}
+                  </button>
+                  <button
+                    className="quiet-button"
+                    type="button"
+                    onClick={() => setIsConfirmingAllReset(false)}
+                    ref={resetAllCancelButton}
+                  >
+                    Keep stars
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                className="reset-today-button"
+                type="button"
+                onClick={() => setIsConfirmingAllReset(true)}
+                disabled={isResetting || isResettingAll}
+              >
+                Reset all stars
+              </button>
+            )}
+          </div>
+        </details>
+
+        <div className="teacher-day-total">
+          <div className="today-mini-total" aria-label={`${todayTotal} total stars today`}>
+            <span aria-hidden="true">⭐</span>
+            <strong>{todayTotal}</strong>
+            <small>together today</small>
+          </div>
+        </div>
       </main>
 
       {celebration.length > 0 ? (
@@ -1161,7 +1382,17 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
               </div>
               <strong>Stars sent!</strong>
             </div>
-            <div className="teacher-celebration__mascots">{celebration.map((classroom) => classroom.mascot).join(" ")}</div>
+            <div className="teacher-celebration__mascots">
+              {celebration.map((classroom) => (
+                <span
+                  className={`shape-${classroom.shape ?? "circle"}`}
+                  style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
+                  key={classroom.id}
+                >
+                  <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}

@@ -8,12 +8,45 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
+export const lunchGroups = sqliteTable(
+  "lunch_groups",
+  {
+    id: integer("id").primaryKey(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (table) => [
+    uniqueIndex("lunch_groups_name_idx").on(table.name),
+    uniqueIndex("lunch_groups_sort_order_idx").on(table.sortOrder),
+  ],
+);
+
+export const lunchGroupState = sqliteTable(
+  "lunch_group_state",
+  {
+    id: integer("id").primaryKey(),
+    activeLunchGroupId: integer("active_lunch_group_id")
+      .notNull()
+      .default(1)
+      .references(() => lunchGroups.id, { onDelete: "restrict" }),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    check("lunch_group_state_singleton_check", sql`${table.id} = 1`),
+  ],
+);
+
 export const classes = sqliteTable(
   "classes",
   {
     id: integer("id").primaryKey(),
     name: text("name").notNull(),
     mascot: text("mascot").notNull(),
+    lunchGroupId: integer("lunch_group_id")
+      .notNull()
+      .default(1),
     avatarKey: text("avatar_key"),
     color: text("color").notNull(),
     shape: text("shape").notNull(),
@@ -27,6 +60,10 @@ export const classes = sqliteTable(
   },
   (table) => [
     uniqueIndex("classes_sort_order_idx").on(table.sortOrder),
+    index("classes_lunch_group_sort_idx").on(
+      table.lunchGroupId,
+      table.sortOrder,
+    ),
     uniqueIndex("classes_avatar_key_idx")
       .on(table.avatarKey)
       .where(sql`${table.avatarKey} is not null`),
@@ -89,6 +126,31 @@ export const bearyState = sqliteTable(
   ],
 );
 
+export const bearyGroupState = sqliteTable(
+  "beary_group_state",
+  {
+    lunchGroupId: integer("lunch_group_id")
+      .primaryKey()
+      .references(() => lunchGroups.id, { onDelete: "cascade" }),
+    stage: text("stage").notNull().default("baby"),
+    dayStart: text("day_start").notNull(),
+    dayEnd: text("day_end").notNull(),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    check(
+      "beary_group_state_stage_check",
+      sql`${table.stage} IN ('baby', 'toddler', 'kid', 'teen', 'adult', 'swole')`,
+    ),
+    check(
+      "beary_group_state_day_window_check",
+      sql`${table.dayStart} < ${table.dayEnd}`,
+    ),
+  ],
+);
+
 export const pointBatches = sqliteTable(
   "point_batches",
   {
@@ -116,6 +178,7 @@ export const pointEvents = sqliteTable(
     classId: integer("class_id")
       .notNull()
       .references(() => classes.id, { onDelete: "restrict" }),
+    undoneAt: text("undone_at"),
     createdAt: text("created_at")
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
@@ -126,9 +189,34 @@ export const pointEvents = sqliteTable(
       table.classId,
     ),
     index("point_events_created_at_idx").on(table.createdAt),
+    index("point_events_active_created_at_idx").on(
+      table.undoneAt,
+      table.createdAt,
+    ),
     index("point_events_class_created_at_idx").on(
       table.classId,
       table.createdAt,
+    ),
+  ],
+);
+
+export const lunchCeremony = sqliteTable(
+  "lunch_ceremony",
+  {
+    id: integer("id").primaryKey(),
+    lunchGroupId: integer("lunch_group_id")
+      .notNull()
+      .default(1),
+    triggeredAt: text("triggered_at").notNull(),
+    revealAt: text("reveal_at").notNull(),
+    endsAt: text("ends_at").notNull(),
+    winnerClassIds: text("winner_class_ids").notNull(),
+  },
+  (table) => [
+    check("lunch_ceremony_singleton_check", sql`${table.id} = 1`),
+    check(
+      "lunch_ceremony_timing_check",
+      sql`${table.triggeredAt} < ${table.revealAt} AND ${table.revealAt} < ${table.endsAt}`,
     ),
   ],
 );

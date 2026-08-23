@@ -1009,8 +1009,9 @@ test("the Swole power-up and roaming action use a guarded full-screen portal", a
   assert.match(board, /if \(motionEnabled\) return;[\s\S]*type: "SNAP"/);
   assert.match(
     board,
-    /const hadScoreBaseline = previousMetrics\.current\.size > 0[\s\S]*animate:\s*hadScoreBaseline\s*&&\s*motionEnabledRef\.current/,
+    /const hadScoreBaseline = !groupChanged && previousMetrics\.current\.size > 0[\s\S]*animate:\s*hadScoreBaseline\s*&&\s*motionEnabledRef\.current/,
   );
+  assert.match(board, /groupChanged[\s\S]*type: "SNAP"/);
   assert.match(board, /document\.visibilityState === "visible"/);
   assert.match(
     board,

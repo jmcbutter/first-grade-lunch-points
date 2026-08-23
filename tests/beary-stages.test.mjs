@@ -379,13 +379,14 @@ test("all eight Swole runtime sprites use transparent normalized WebP canvases",
   assert.deepEqual([...canvases], ["1536x1536"]);
 });
 
-test("Beary goals persist in one guarded settings row with safe defaults", async () => {
-  const [schema, originalMigration, teenMigration, progressMigration, constraintMigration, database, service] = await Promise.all([
+test("Beary goals persist globally while daily progress is isolated by lunch group", async () => {
+  const [schema, originalMigration, teenMigration, progressMigration, constraintMigration, groupMigration, database, service] = await Promise.all([
     readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0003_nostalgic_karen_page.sql", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0004_motionless_carlie_cooper.sql", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0005_tidy_hardball.sql", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0006_flaky_norman_osborn.sql", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0008_good_wallflower.sql", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/database.ts", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
   ]);
@@ -401,6 +402,8 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
   assert.match(schema, /dailyDropLimit: integer\("daily_drop_limit"\)\.notNull\(\)\.default\(0\)/);
   assert.match(schema, /beary_settings_daily_drop_limit_check[\s\S]*dailyDropLimit\} BETWEEN 0 AND 999/);
   assert.match(schema, /export const bearyState = sqliteTable\(\s*"beary_state"/);
+  assert.match(schema, /export const bearyGroupState = sqliteTable\(\s*"beary_group_state"/);
+  assert.match(schema, /lunchGroupId: integer\("lunch_group_id"\)[\s\S]*\.primaryKey\(\)/);
   assert.match(schema, /beary_state_stage_check[\s\S]*'baby'[\s\S]*'swole'/);
   assert.match(schema, /beary_state_day_window_check[\s\S]*dayStart\} < \$\{table\.dayEnd/);
   assert.match(schema, /beary_settings_singleton_check[\s\S]*table\.id\} = 1/);
@@ -420,6 +423,8 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
   assert.match(teenMigration, /WHEN "toddler" = 10 AND "kid" = 20 AND "adult" = 30 AND "swole" = 40 THEN 30/);
   assert.match(teenMigration, /ALTER TABLE `__new_beary_settings` RENAME TO `beary_settings`/);
   assert.match(progressMigration, /CREATE TABLE `beary_state`/);
+  assert.match(groupMigration, /CREATE TABLE `beary_group_state`/);
+  assert.match(groupMigration, /SELECT 1, `stage`, `day_start`, `day_end`, `updated_at`[\s\S]*FROM `beary_state`/);
   assert.match(progressMigration, /ALTER TABLE `beary_settings` ADD `daily_drop_limit` integer DEFAULT 0 NOT NULL/);
   assert.doesNotMatch(
     progressMigration,
@@ -432,7 +437,7 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
   assert.match(database, /CREATE TABLE IF NOT EXISTS beary_settings/);
   assert.match(
     database,
-    /name IN \('classes', 'beary_settings', 'beary_state', 'point_batches', 'point_events', 'login_attempts'\)/,
+    /name IN \('lunch_groups', 'lunch_group_state', 'classes', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts'\)/,
   );
   assert.match(
     database,
@@ -457,13 +462,13 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
     /!valuesAreValid[\s\S]*thresholds\.toddler >= thresholds\.kid[\s\S]*thresholds\.kid >= thresholds\.teen[\s\S]*thresholds\.teen >= thresholds\.adult[\s\S]*thresholds\.adult >= thresholds\.swole[\s\S]*return \{ \.\.\.DEFAULT_BEARY_THRESHOLDS \}/,
   );
   assert.match(service, /function dailyDropLimitFromRow\(row: BearySettingsRow \| null\)/);
-  assert.match(service, /INSERT OR IGNORE INTO beary_state \(id, stage, day_start, day_end\)/);
+  assert.match(service, /INSERT OR IGNORE INTO beary_group_state[\s\S]*\(lunch_group_id, stage, day_start, day_end\)/);
   assert.match(service, /updated_at AS updatedAt/);
   assert.match(service, /const wasBackfilledAfterItsDay = state\.updatedAt >= state\.dayEnd/);
   assert.match(service, /if \(!wasBackfilledAfterItsDay\)/);
   assert.match(service, /bearyStageAfterCompletedDay\(/);
-  assert.match(service, /WHERE id = 1 AND day_start = \?/);
-  assert.match(service, /SELECT MAX\(updated_at\) AS changed_at FROM beary_state/);
+  assert.match(service, /WHERE lunch_group_id = \? AND day_start = \?/);
+  assert.match(service, /SELECT MAX\(updated_at\) FROM beary_group_state/);
 });
 
 test("the Beary settings endpoint is teacher-only and validates the exact increasing goals", async () => {
@@ -573,7 +578,7 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
     service,
     /SELECT toddler, kid, teen_threshold AS teen, adult, swole,[\s\S]*updated_at AS updatedAt[\s\S]*FROM beary_settings[\s\S]*WHERE id = 1/,
   );
-  assert.match(service, /SELECT MAX\(updated_at\) AS changed_at FROM beary_settings/);
+  assert.match(service, /SELECT MAX\(updated_at\) FROM beary_settings/);
   assert.match(service, /const bearyThresholds = thresholdsFromRow\(settingsRow\)/);
   assert.match(service, /bearyProgress: \{[\s\S]*dayStartStage:[\s\S]*earnedStars:[\s\S]*dailyDropLimit/);
   assert.match(types, /export type LeaderboardPayload = \{[\s\S]*bearyThresholds: BearyThresholds[\s\S]*bearyProgress:/);
@@ -642,27 +647,17 @@ test("the school palette reads as red, silver, and gold instead of pink and yell
   };
   const palette = {
     red: token("red"),
-    redSoft: token("red-soft"),
-    redDeep: token("red-deep"),
     black: token("black"),
     silver: token("silver"),
-    silverSoft: token("silver-soft"),
     gold: token("gold"),
-    goldSoft: token("gold-soft"),
-    goldDeep: token("gold-deep"),
     white: token("white"),
   };
 
   assert.deepEqual(palette, {
-    red: "#bd2838",
-    redSoft: "#e2a1a8",
-    redDeep: "#771722",
-    black: "#181818",
-    silver: "#9ba1a8",
-    silverSoft: "#d2d5d9",
-    gold: "#ba7d12",
-    goldSoft: "#dfbd67",
-    goldDeep: "#5b3903",
+    red: "#c52233",
+    black: "#171717",
+    silver: "#b8bdc4",
+    gold: "#c99218",
     white: "#ffffff",
   });
 
@@ -674,24 +669,32 @@ test("the school palette reads as red, silver, and gold instead of pink and yell
   assert.ok(Math.max(...silverChannels) - Math.min(...silverChannels) <= 16, "silver must stay neutral");
   assert.ok(contrastRatio(palette.white, palette.red) >= 4.5, "white text must remain readable on red");
   assert.ok(contrastRatio(palette.black, palette.gold) >= 4.5, "black text must remain readable on gold");
-  assert.ok(contrastRatio(palette.redDeep, palette.redSoft) >= 4.5);
-  assert.ok(contrastRatio(palette.goldDeep, palette.goldSoft) >= 4.5);
+
+  for (const [variant, first, amount, second] of [
+    ["red-soft", "red", 22, "white"],
+    ["red-deep", "red", 72, "black"],
+    ["silver-soft", "silver", 32, "white"],
+    ["gold-soft", "gold", 30, "white"],
+    ["gold-deep", "gold", 54, "black"],
+  ]) {
+    assert.match(
+      root,
+      new RegExp(
+        `--palette-${variant}:\\s*color-mix\\(in srgb, var\\(--palette-${first}\\) ${amount}%, var\\(--palette-${second}\\)\\)`,
+      ),
+      `${variant} should be derived from the canonical palette`,
+    );
+  }
 
   const accentBlock = classroomVisuals.match(/CLASSROOM_ACCENT_COLORS\s*=\s*\[([\s\S]*?)\]\s*as const/)?.[1];
   assert.ok(accentBlock, "classroom accent colors should be declared together");
   const accents = [...accentBlock.matchAll(/#[\da-f]{6}/gi)].map(([value]) => value);
   assert.equal(accents.length, 12);
-  assert.equal(new Set(accents.map((value) => value.toLowerCase())).size, 12);
-  for (const [index, accent] of accents.entries()) {
-    const [red, green, blue] = rgbFromHex(accent);
-    if (index % 3 === 0) {
-      assert.ok(red - green >= 70 && red - blue >= 65, `${accent} should read as red`);
-    } else if (index % 3 === 1) {
-      assert.ok(red - green >= 25 && green - blue >= 55, `${accent} should read as gold`);
-    } else {
-      assert.ok(Math.max(red, green, blue) - Math.min(red, green, blue) <= 18, `${accent} should read as silver`);
-    }
-  }
+  assert.deepEqual(
+    accents.map((value) => value.toLowerCase()),
+    Array.from({ length: 12 }, (_, index) => [palette.red, palette.gold, palette.silver][index % 3]),
+    "classroom accents should cycle only through canonical red, gold, and silver",
+  );
 
   const paletteCascade = styles.slice(styles.indexOf("/* Mena palette:"));
   assert.match(
@@ -699,5 +702,5 @@ test("the school palette reads as red, silver, and gold instead of pink and yell
     /\.award-button\s*\{[^}]*background:\s*var\(--palette-red\)[^}]*color:\s*var\(--palette-white\)/,
   );
   assert.doesNotMatch(styles, /#e7a1a5|#d7ad3a|rgba\(231,\s*161,\s*165|rgba\(215,\s*173,\s*58/gi);
-  assert.match(layout, /themeColor:\s*"#e7e8e8"/);
+  assert.match(layout, /themeColor:\s*"#ffffff"/);
 });
