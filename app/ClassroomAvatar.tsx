@@ -17,6 +17,7 @@ export function ClassroomAvatar({
           height={256}
           alt=""
           draggable="false"
+          loading="eager"
           unoptimized
         />
       ) : (

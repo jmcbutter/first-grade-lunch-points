@@ -593,6 +593,7 @@ test("persisted D1 teacher-avatar choices render everywhere with an animal fallb
   assert.match(avatar, /classroomAvatarUrl\(avatarId\)/);
   assert.match(avatar, /<Image[\s\S]*src=\{classroomAvatarUrl\(avatarId\)\}/);
   assert.match(avatar, /width=\{256\}[\s\S]*height=\{256\}/);
+  assert.match(avatar, /loading="eager"/);
   assert.match(avatar, /<span className="classroom-avatar__emoji">\{mascot\}<\/span>/);
 
   const publicAvatarUses = [...board.matchAll(/<ClassroomAvatar\s+avatarId=\{classroom\.avatarId\}\s+mascot=\{classroom\.mascot\}\s*\/>/g)];
