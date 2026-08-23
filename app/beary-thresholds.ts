@@ -14,6 +14,8 @@ export const DEFAULT_BEARY_THRESHOLDS: Readonly<BearyThresholds> = {
   swole: 50,
 };
 
+export const DEFAULT_BEARY_DAILY_DROP_LIMIT = 0;
+
 export const BEARY_THRESHOLD_KEYS = [
   "toddler",
   "kid",
@@ -21,3 +23,7 @@ export const BEARY_THRESHOLD_KEYS = [
   "adult",
   "swole",
 ] as const satisfies readonly (keyof BearyThresholds)[];
+
+export function validBearyDailyDropLimit(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 999;
+}

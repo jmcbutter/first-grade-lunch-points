@@ -75,7 +75,7 @@ async function loadStageHelpers() {
   return { ...thresholdModule, ...stageModule };
 }
 
-test("Beary uses the configured boundaries and a reset day starts with Baby Beary", async () => {
+test("Beary uses the configured stage boundaries", async () => {
   const {
     BEARY_THRESHOLD_KEYS,
     DEFAULT_BEARY_THRESHOLDS,
@@ -150,6 +150,98 @@ test("Beary uses the configured boundaries and a reset day starts with Baby Bear
   );
 });
 
+test("daily stars fill from the carried stage and a missed goal drops exactly one stage", async () => {
+  const {
+    DEFAULT_BEARY_DAILY_DROP_LIMIT,
+    bearyStageAfterCompletedDay,
+    bearyStageProgressFrom,
+    validBearyDailyDropLimit,
+  } = await loadStageHelpers();
+  const fiveStarStages = { toddler: 5, kid: 10, teen: 15, adult: 20, swole: 25 };
+
+  assert.equal(DEFAULT_BEARY_DAILY_DROP_LIMIT, 0);
+  assert.equal(validBearyDailyDropLimit(0), true);
+  assert.equal(validBearyDailyDropLimit(999), true);
+  assert.equal(validBearyDailyDropLimit(-1), false);
+  assert.equal(validBearyDailyDropLimit(1.5), false);
+
+  assert.deepEqual(bearyStageProgressFrom("baby", 4, fiveStarStages), {
+    stage: "baby",
+    start: 0,
+    goal: 5,
+    fillRatio: 0.8,
+    nextStage: "toddler",
+    starsToNext: 1,
+    dayStartStage: "baby",
+    earnedStars: 4,
+    progressTotal: 4,
+  });
+  assert.deepEqual(bearyStageProgressFrom("toddler", 4, fiveStarStages), {
+    stage: "toddler",
+    start: 5,
+    goal: 10,
+    fillRatio: 0.8,
+    nextStage: "kid",
+    starsToNext: 1,
+    dayStartStage: "toddler",
+    earnedStars: 4,
+    progressTotal: 9,
+  });
+  assert.equal(bearyStageProgressFrom("toddler", 5, fiveStarStages).stage, "kid");
+  assert.equal(bearyStageProgressFrom("toddler", 10, fiveStarStages).stage, "teen");
+
+  assert.equal(
+    bearyStageAfterCompletedDay("toddler", 4, fiveStarStages, 5),
+    "baby",
+    "missing the daily goal should drop one stage",
+  );
+  assert.equal(
+    bearyStageAfterCompletedDay("swole", 0, fiveStarStages, 5),
+    "adult",
+    "even the biggest stage should drop by only one",
+  );
+  assert.equal(
+    bearyStageAfterCompletedDay("baby", 0, fiveStarStages, 5),
+    "baby",
+    "Baby Beary should never drop below baby",
+  );
+  assert.equal(
+    bearyStageAfterCompletedDay("adult", 0, fiveStarStages, 0),
+    "adult",
+    "zero should disable daily stage drops",
+  );
+});
+
+test("Beary tracks the current day when the board is used on a weekend", async () => {
+  const service = await readFile(
+    new URL("../lib/server/lunch-stars.ts", import.meta.url),
+    "utf8",
+  );
+  const selectorSource = service.match(
+    /function currentBearyDay\([\s\S]*?\n\}/,
+  )?.[0];
+  assert.ok(selectorSource, "the Beary day selector should be available to exercise");
+
+  const selectorModule = await import(javascriptDataUrl(`
+    ${selectorSource}
+    export { currentBearyDay };
+  `));
+  const today = {
+    start: "2026-08-22T05:00:00.000Z",
+    end: "2026-08-23T05:00:00.000Z",
+  };
+  const friday = {
+    start: "2026-08-21T05:00:00.000Z",
+    end: "2026-08-22T05:00:00.000Z",
+  };
+
+  assert.deepEqual(
+    selectorModule.currentBearyDay({ today, daily: [friday] }),
+    today,
+    "Saturday awards must advance Beary instead of reusing Friday’s total",
+  );
+});
+
 test("every Beary stage has transparent resting and chomping PNG artwork", async () => {
   for (const stage of stages) {
     for (const pose of ["closed", "open"]) {
@@ -183,6 +275,41 @@ test("every Beary stage has transparent resting and chomping PNG artwork", async
         );
       }
     }
+  }
+});
+
+test("the main Swole resting poses wear the dark LD muscle tee", async () => {
+  for (const pose of ["closed", "open"]) {
+    const contents = await readFile(
+      new URL(`../public/beary-swole-${pose}.png`, import.meta.url),
+    );
+    const { data, info } = await sharp(contents)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const minX = Math.floor(info.width * 0.34);
+    const maxX = Math.ceil(info.width * 0.66);
+    const minY = Math.floor(info.height * 0.28);
+    const maxY = Math.ceil(info.height * 0.48);
+    let darkPixels = 0;
+    let visiblePixels = 0;
+
+    for (let y = minY; y < maxY; y += 1) {
+      for (let x = minX; x < maxX; x += 1) {
+        const offset = (y * info.width + x) * 4;
+        if (data[offset + 3] <= 128) continue;
+        visiblePixels += 1;
+        if (data[offset] < 90 && data[offset + 1] < 90 && data[offset + 2] < 90) {
+          darkPixels += 1;
+        }
+      }
+    }
+
+    assert.ok(visiblePixels > 10_000, `${pose} should contain a visible torso`);
+    assert.ok(
+      darkPixels / visiblePixels >= 0.28,
+      `${pose} should show the black muscle tee across the main torso`,
+    );
   }
 });
 
@@ -253,14 +380,16 @@ test("all eight Swole runtime sprites use transparent normalized WebP canvases",
 });
 
 test("Beary goals persist in one guarded settings row with safe defaults", async () => {
-  const [schema, originalMigration, teenMigration, database, service] = await Promise.all([
+  const [schema, originalMigration, teenMigration, progressMigration, constraintMigration, database, service] = await Promise.all([
     readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0003_nostalgic_karen_page.sql", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0004_motionless_carlie_cooper.sql", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0005_tidy_hardball.sql", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0006_flaky_norman_osborn.sql", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/database.ts", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
   ]);
-  const migrations = `${originalMigration}\n${teenMigration}`;
+  const migrations = `${originalMigration}\n${teenMigration}\n${progressMigration}\n${constraintMigration}`;
 
   assert.match(schema, /export const bearySettings = sqliteTable\(\s*"beary_settings"/);
   assert.match(schema, /id: integer\("id"\)\.primaryKey\(\)/);
@@ -269,6 +398,11 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
   assert.match(schema, /teen: integer\("teen_threshold"\)\.notNull\(\)\.default\(30\)/);
   assert.match(schema, /adult: integer\("adult"\)\.notNull\(\)\.default\(40\)/);
   assert.match(schema, /swole: integer\("swole"\)\.notNull\(\)\.default\(50\)/);
+  assert.match(schema, /dailyDropLimit: integer\("daily_drop_limit"\)\.notNull\(\)\.default\(0\)/);
+  assert.match(schema, /beary_settings_daily_drop_limit_check[\s\S]*dailyDropLimit\} BETWEEN 0 AND 999/);
+  assert.match(schema, /export const bearyState = sqliteTable\(\s*"beary_state"/);
+  assert.match(schema, /beary_state_stage_check[\s\S]*'baby'[\s\S]*'swole'/);
+  assert.match(schema, /beary_state_day_window_check[\s\S]*dayStart\} < \$\{table\.dayEnd/);
   assert.match(schema, /beary_settings_singleton_check[\s\S]*table\.id\} = 1/);
   assert.match(
     schema,
@@ -285,20 +419,33 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
   );
   assert.match(teenMigration, /WHEN "toddler" = 10 AND "kid" = 20 AND "adult" = 30 AND "swole" = 40 THEN 30/);
   assert.match(teenMigration, /ALTER TABLE `__new_beary_settings` RENAME TO `beary_settings`/);
+  assert.match(progressMigration, /CREATE TABLE `beary_state`/);
+  assert.match(progressMigration, /ALTER TABLE `beary_settings` ADD `daily_drop_limit` integer DEFAULT 0 NOT NULL/);
+  assert.doesNotMatch(
+    progressMigration,
+    /SELECT[^;]*daily_drop_limit[^;]*FROM `beary_settings`/,
+    "the additive migration must not read the new column before it exists",
+  );
+  assert.match(constraintMigration, /beary_settings_daily_drop_limit_check/);
+  assert.match(constraintMigration, /SELECT "id", "toddler", "kid", "teen_threshold", "adult", "swole", "daily_drop_limit"/);
 
   assert.match(database, /CREATE TABLE IF NOT EXISTS beary_settings/);
   assert.match(
     database,
-    /name IN \('classes', 'beary_settings', 'point_batches', 'point_events', 'login_attempts'\)/,
+    /name IN \('classes', 'beary_settings', 'beary_state', 'point_batches', 'point_events', 'login_attempts'\)/,
   );
   assert.match(
     database,
-    /INSERT OR IGNORE INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole\)[\s\S]*VALUES \(1, \?, \?, \?, \?, \?\)/,
+    /INSERT OR IGNORE INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit\)[\s\S]*VALUES \(1, \?, \?, \?, \?, \?, \?\)/,
   );
   assert.match(database, /PRAGMA table_info\(beary_settings\)/);
   assert.match(database, /const needsTeenThreshold =/);
   assert.match(database, /ALTER TABLE beary_settings ADD COLUMN teen_threshold INTEGER/);
   assert.match(database, /UPDATE beary_settings[\s\S]*teen_threshold = CASE/);
+  assert.match(database, /const needsDailyDropLimit =/);
+  assert.match(database, /ALTER TABLE beary_settings ADD COLUMN daily_drop_limit INTEGER NOT NULL DEFAULT 0/);
+  assert.match(database, /CREATE TABLE IF NOT EXISTS beary_state/);
+  assert.match(database, /DEFAULT_BEARY_DAILY_DROP_LIMIT/);
   for (const key of thresholdKeys) {
     assert.match(database, new RegExp(`DEFAULT_BEARY_THRESHOLDS\\.${key}`));
   }
@@ -309,6 +456,14 @@ test("Beary goals persist in one guarded settings row with safe defaults", async
     service,
     /!valuesAreValid[\s\S]*thresholds\.toddler >= thresholds\.kid[\s\S]*thresholds\.kid >= thresholds\.teen[\s\S]*thresholds\.teen >= thresholds\.adult[\s\S]*thresholds\.adult >= thresholds\.swole[\s\S]*return \{ \.\.\.DEFAULT_BEARY_THRESHOLDS \}/,
   );
+  assert.match(service, /function dailyDropLimitFromRow\(row: BearySettingsRow \| null\)/);
+  assert.match(service, /INSERT OR IGNORE INTO beary_state \(id, stage, day_start, day_end\)/);
+  assert.match(service, /updated_at AS updatedAt/);
+  assert.match(service, /const wasBackfilledAfterItsDay = state\.updatedAt >= state\.dayEnd/);
+  assert.match(service, /if \(!wasBackfilledAfterItsDay\)/);
+  assert.match(service, /bearyStageAfterCompletedDay\(/);
+  assert.match(service, /WHERE id = 1 AND day_start = \?/);
+  assert.match(service, /SELECT MAX\(updated_at\) AS changed_at FROM beary_state/);
 });
 
 test("the Beary settings endpoint is teacher-only and validates the exact increasing goals", async () => {
@@ -322,38 +477,45 @@ test("the Beary settings endpoint is teacher-only and validates the exact increa
   assert.match(route, /const body = await readJsonObject\(request\)/);
   assert.match(
     route,
-    /updateBearyThresholds\(normalizedBearyThresholds\(body\)\)/,
+    /updateBearySettings\(normalizedBearySettings\(body\)\)/,
   );
 
   const validationStart = service.indexOf("export function normalizedBearyThresholds");
-  const validationEnd = service.indexOf("export async function updateBearyThresholds", validationStart);
+  const settingsValidationStart = service.indexOf("export function normalizedBearySettings", validationStart);
+  const validationEnd = service.indexOf("export async function updateBearySettings", settingsValidationStart);
   assert.ok(validationStart >= 0 && validationEnd > validationStart);
-  const validation = service.slice(validationStart, validationEnd);
-  assert.match(validation, /bodyKeys\.length !== BEARY_THRESHOLD_KEYS\.length/);
-  assert.match(validation, /!BEARY_THRESHOLD_KEYS\.includes/);
-  assert.match(validation, /!Object\.prototype\.hasOwnProperty\.call\(body, key\)/);
-  assert.match(validation, /!Number\.isSafeInteger\(thresholds\[key\]\)/);
-  assert.match(validation, /Number\(thresholds\[key\]\) < 1/);
-  assert.match(validation, /Number\(thresholds\[key\]\) > 999/);
+  const thresholdValidation = service.slice(validationStart, settingsValidationStart);
+  const settingsValidation = service.slice(settingsValidationStart, validationEnd);
+  assert.match(thresholdValidation, /bodyKeys\.length !== BEARY_THRESHOLD_KEYS\.length/);
+  assert.match(thresholdValidation, /!BEARY_THRESHOLD_KEYS\.includes/);
+  assert.match(thresholdValidation, /!Object\.prototype\.hasOwnProperty\.call\(body, key\)/);
+  assert.match(thresholdValidation, /!Number\.isSafeInteger\(thresholds\[key\]\)/);
+  assert.match(thresholdValidation, /Number\(thresholds\[key\]\) < 1/);
+  assert.match(thresholdValidation, /Number\(thresholds\[key\]\) > 999/);
   assert.match(
-    validation,
+    thresholdValidation,
     /normalized\.toddler >= normalized\.kid[\s\S]*normalized\.kid >= normalized\.teen[\s\S]*normalized\.teen >= normalized\.adult[\s\S]*normalized\.adult >= normalized\.swole/,
   );
-  assert.match(validation, /without extra settings/);
-  assert.match(validation, /whole number from 1 to 999/);
-  assert.match(validation, /increase from toddler to kid to teen to adult to swole/);
+  assert.match(thresholdValidation, /without extra settings/);
+  assert.match(thresholdValidation, /whole number from 1 to 999/);
+  assert.match(thresholdValidation, /increase from toddler to kid to teen to adult to swole/);
+  assert.match(settingsValidation, /"dailyDropLimit"/);
+  assert.match(settingsValidation, /validBearyDailyDropLimit\(body\.dailyDropLimit\)/);
+  assert.match(settingsValidation, /whole number from 0 to 999/);
 
   const validationUrl = javascriptDataUrl(`
     const BEARY_THRESHOLD_KEYS = ["toddler", "kid", "teen", "adult", "swole"];
+    const validBearyDailyDropLimit = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 999;
     class ApiError extends Error {
       constructor(status, message) {
         super(message);
         this.status = status;
       }
     }
-    ${validation}
+    ${thresholdValidation}
+    ${settingsValidation}
   `);
-  const { normalizedBearyThresholds } = await import(validationUrl);
+  const { normalizedBearySettings, normalizedBearyThresholds } = await import(validationUrl);
   assert.deepEqual(normalizedBearyThresholds(thresholds), thresholds);
   for (const invalid of [
     { toddler: 10, kid: 20, teen: 30, adult: 40 },
@@ -371,13 +533,29 @@ test("the Beary settings endpoint is teacher-only and validates the exact increa
     );
   }
 
-  const updateStart = service.indexOf("export async function updateBearyThresholds");
-  const updateEnd = service.indexOf("export async function awardPoints", updateStart);
+  assert.deepEqual(normalizedBearySettings(thresholds), {
+    thresholds,
+    dailyDropLimit: undefined,
+  });
+  assert.deepEqual(normalizedBearySettings({ ...thresholds, dailyDropLimit: 7 }), {
+    thresholds,
+    dailyDropLimit: 7,
+  });
+  for (const dailyDropLimit of [-1, 1.5, 1000, "5"]) {
+    assert.throws(
+      () => normalizedBearySettings({ ...thresholds, dailyDropLimit }),
+      (error) => error?.status === 400,
+    );
+  }
+
+  const updateStart = service.indexOf("export async function updateBearySettings");
+  const updateEnd = service.indexOf("export async function updateBearyThresholds", updateStart);
   const update = service.slice(updateStart, updateEnd);
-  assert.match(update, /INSERT INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, updated_at\)/);
-  assert.match(update, /VALUES \(1, \?, \?, \?, \?, \?, \?\)/);
+  assert.match(update, /INSERT INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit, updated_at\)/);
+  assert.match(update, /VALUES \(1, \?, \?, \?, \?, \?, \?, \?\)/);
   assert.match(update, /ON CONFLICT\(id\) DO UPDATE SET/);
   assert.match(update, /bearyThresholds: thresholdsFromRow\(row\)/);
+  assert.match(update, /bearyDailyDropLimit: dailyDropLimitFromRow\(row\)/);
   assert.match(update, /updatedAt: row\.updatedAt \?\? updatedAt/);
 });
 
@@ -396,12 +574,14 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
     /SELECT toddler, kid, teen_threshold AS teen, adult, swole,[\s\S]*updated_at AS updatedAt[\s\S]*FROM beary_settings[\s\S]*WHERE id = 1/,
   );
   assert.match(service, /SELECT MAX\(updated_at\) AS changed_at FROM beary_settings/);
-  assert.match(service, /bearyThresholds: thresholdsFromRow\(settingsRow\)/);
-  assert.match(types, /export type LeaderboardPayload = \{[\s\S]*bearyThresholds: BearyThresholds/);
+  assert.match(service, /const bearyThresholds = thresholdsFromRow\(settingsRow\)/);
+  assert.match(service, /bearyProgress: \{[\s\S]*dayStartStage:[\s\S]*earnedStars:[\s\S]*dailyDropLimit/);
+  assert.match(types, /export type LeaderboardPayload = \{[\s\S]*bearyThresholds: BearyThresholds[\s\S]*bearyProgress:/);
 
   assert.match(board, /bearyThresholds: normalizeBearyThresholds\(candidate\.bearyThresholds\)/);
   assert.match(board, /bearyThresholds: \{ \.\.\.DEFAULT_BEARY_THRESHOLDS \}/);
-  assert.match(board, /<GroupStarBearcat[\s\S]*actualTotal=\{payload\.schoolTotalToday\}[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
+  assert.match(board, /bearyProgressTotal\(nextPayload\)/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*progressTotal=\{bearyProgressTotal\(payload\)\}[\s\S]*todayTotal=\{payload\.schoolTotalToday\}[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
   assert.match(board, /<GroupStarBearcat[\s\S]*presentation=\{bearyAnimation\}/);
   assert.match(board, /new BroadcastChannel\(LUNCH_STARS_CHANNEL\)/);
   assert.match(board, /channel\?\.addEventListener\("message", refreshFromLiveEvent\)/);
@@ -420,7 +600,13 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
     teacher,
     /const parsedDraft = \{[\s\S]*toddler: Number\(draft\.toddler\)[\s\S]*kid: Number\(draft\.kid\)[\s\S]*teen: Number\(draft\.teen\)[\s\S]*adult: Number\(draft\.adult\)[\s\S]*swole: Number\(draft\.swole\)[\s\S]*\}/,
   );
-  assert.match(teacher, /body: JSON\.stringify\(parsedDraft\)/);
+  assert.match(teacher, /body: JSON\.stringify\(\{[\s\S]*\.\.\.parsedDraft,[\s\S]*dailyDropLimit: parsedDailyDropLimit/);
+  assert.match(teacher, /Daily stage safety goal/);
+  assert.match(teacher, /Use 0 to turn drops off/);
+  assert.match(
+    teacher,
+    /id="beary-daily-drop-limit"[\s\S]*name="dailyDropLimit"[\s\S]*min="0"[\s\S]*max="999"/,
+  );
   assert.match(teacher, /announceLunchStarsChange\("beary-settings-updated"\)/);
   assert.match(teacher, /await (?:onSaved|loadDashboard)\(\)/);
   for (const [key, stage, label] of [
@@ -468,15 +654,15 @@ test("the school palette reads as red, silver, and gold instead of pink and yell
   };
 
   assert.deepEqual(palette, {
-    red: "#c83e43",
-    redSoft: "#f9e7e8",
-    redDeep: "#861e25",
-    black: "#171717",
-    silver: "#aab0b8",
-    silverSoft: "#eceff2",
-    gold: "#b07d20",
-    goldSoft: "#f2e5c1",
-    goldDeep: "#664707",
+    red: "#bd2838",
+    redSoft: "#e2a1a8",
+    redDeep: "#771722",
+    black: "#181818",
+    silver: "#9ba1a8",
+    silverSoft: "#d2d5d9",
+    gold: "#ba7d12",
+    goldSoft: "#dfbd67",
+    goldDeep: "#5b3903",
     white: "#ffffff",
   });
 
@@ -513,5 +699,5 @@ test("the school palette reads as red, silver, and gold instead of pink and yell
     /\.award-button\s*\{[^}]*background:\s*var\(--palette-red\)[^}]*color:\s*var\(--palette-white\)/,
   );
   assert.doesNotMatch(styles, /#e7a1a5|#d7ad3a|rgba\(231,\s*161,\s*165|rgba\(215,\s*173,\s*58/gi);
-  assert.match(layout, /themeColor:\s*"#fcfcfd"/);
+  assert.match(layout, /themeColor:\s*"#e7e8e8"/);
 });

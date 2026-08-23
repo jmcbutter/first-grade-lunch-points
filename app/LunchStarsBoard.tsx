@@ -15,16 +15,25 @@ import {
 import { ClassroomAvatar } from "./ClassroomAvatar";
 import { GroupStarBearcat } from "./GroupStarBearcat";
 import { STAR_TOWER_MIN_HEIGHT, StarTower } from "./StarTower";
-import { DEFAULT_BEARY_THRESHOLDS } from "./beary-thresholds";
 import {
+  DEFAULT_BEARY_DAILY_DROP_LIMIT,
+  DEFAULT_BEARY_THRESHOLDS,
+  validBearyDailyDropLimit,
+} from "./beary-thresholds";
+import {
+  BEARY_STAGE_LABELS,
   BEARY_SEQUENCE_TIMING,
   bearySequenceDuration,
   bearyStageFor,
+  bearyStageProgressFor,
+  bearyStageProgressFrom,
+  isBearyStage,
   normalizeBearyThresholds,
 } from "./beary-stages";
 import {
   createBearyAnimationState,
   reduceBearyAnimation,
+  type BearyAnimationState,
 } from "./beary-animation";
 import { classroomAccentColor } from "./classroom-visuals";
 
@@ -67,13 +76,65 @@ function parseLeaderboard(value: unknown): LeaderboardPayload | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Partial<LeaderboardPayload>;
   if (!Array.isArray(candidate.classes)) return null;
+  const schoolTotalToday = candidate.schoolTotalToday
+    ?? candidate.classes.reduce((sum, classroom) => sum + classroom.today, 0);
+  const progressCandidate = candidate.bearyProgress as Partial<LeaderboardPayload["bearyProgress"]> | undefined;
   return {
     classes: candidate.classes,
     updatedAt: candidate.updatedAt ?? new Date().toISOString(),
-    schoolTotalToday:
-      candidate.schoolTotalToday ??
-      candidate.classes.reduce((sum, classroom) => sum + classroom.today, 0),
+    schoolTotalToday,
     bearyThresholds: normalizeBearyThresholds(candidate.bearyThresholds),
+    bearyProgress: {
+      dayStartStage: isBearyStage(progressCandidate?.dayStartStage)
+        ? progressCandidate.dayStartStage
+        : "baby",
+      earnedStars: Number.isSafeInteger(progressCandidate?.earnedStars)
+        && Number(progressCandidate?.earnedStars) >= 0
+        ? Number(progressCandidate?.earnedStars)
+        : schoolTotalToday,
+      dailyDropLimit: validBearyDailyDropLimit(progressCandidate?.dailyDropLimit)
+        ? Number(progressCandidate?.dailyDropLimit)
+        : DEFAULT_BEARY_DAILY_DROP_LIMIT,
+    },
+  };
+}
+
+function bearyProgressTotal(payload: LeaderboardPayload) {
+  return bearyStageProgressFrom(
+    payload.bearyProgress.dayStartStage,
+    payload.bearyProgress.earnedStars,
+    payload.bearyThresholds,
+  ).progressTotal;
+}
+
+function bearySidebarProgress(
+  payload: LeaderboardPayload,
+  presentation: BearyAnimationState,
+) {
+  const progressTotal = bearyProgressTotal(payload);
+  const visualTotal = presentation.phase === "idle"
+    ? progressTotal
+    : presentation.cycleTargetTotal;
+  const shownTotal = presentation.phase === "feeding"
+    ? presentation.completedTotal
+    : visualTotal;
+  const progress = bearyStageProgressFor(
+    presentation.shownStage,
+    shownTotal,
+    payload.bearyThresholds,
+  );
+  const goal = Math.max(1, progress.goal - progress.start);
+  const value = presentation.shownStage === "swole"
+    ? goal
+    : Math.min(goal, Math.max(0, Math.floor(shownTotal) - progress.start));
+
+  return {
+    fillRatio: progress.fillRatio,
+    goal,
+    value,
+    label: progress.nextStage
+      ? `${value} of ${goal} stars toward ${BEARY_STAGE_LABELS[progress.nextStage]}`
+      : `${BEARY_STAGE_LABELS[presentation.shownStage]} is at Beary’s biggest stage`,
   };
 }
 
@@ -241,6 +302,11 @@ export function LunchStarsBoard() {
     updatedAt: "",
     schoolTotalToday: fallbackClasses.reduce((sum, classroom) => sum + classroom.today, 0),
     bearyThresholds: { ...DEFAULT_BEARY_THRESHOLDS },
+    bearyProgress: {
+      dayStartStage: "baby",
+      earnedStars: 0,
+      dailyDropLimit: DEFAULT_BEARY_DAILY_DROP_LIMIT,
+    },
   });
   const [bearyAnimation, dispatchBearyAnimation] = useReducer(
     reduceBearyAnimation,
@@ -256,7 +322,7 @@ export function LunchStarsBoard() {
   const [motionEnabled, setMotionEnabled] = useState(true);
   const motionEnabledRef = useRef(true);
   const bearyThresholdsRef = useRef(payload.bearyThresholds);
-  const schoolTotalRef = useRef(payload.schoolTotalToday);
+  const bearyTotalRef = useRef(bearyProgressTotal(payload));
   const previousMetrics = useRef<Map<number, ScoreSnapshot>>(new Map());
   const refreshSequence = useRef(0);
   const celebrationTimer = useRef<number | null>(null);
@@ -306,6 +372,8 @@ export function LunchStarsBoard() {
         (sum, classroom) => sum + classroom.today,
         0,
       );
+      const previousBearyTotal = bearyTotalRef.current;
+      const nextBearyTotal = bearyProgressTotal(nextPayload);
       previousMetrics.current = new Map(
         nextPayload.classes.map((classroom) => [
           classroom.id,
@@ -315,10 +383,10 @@ export function LunchStarsBoard() {
       captureRowPositions();
       setPayload(nextPayload);
       bearyThresholdsRef.current = nextPayload.bearyThresholds;
-      schoolTotalRef.current = nextPayload.schoolTotalToday;
+      bearyTotalRef.current = nextBearyTotal;
       dispatchBearyAnimation({
         type: "SYNC",
-        total: nextPayload.schoolTotalToday,
+        total: nextBearyTotal,
         thresholds: nextPayload.bearyThresholds,
         animate:
           hadScoreBaseline &&
@@ -342,8 +410,8 @@ export function LunchStarsBoard() {
           2000 + Math.max(0, longestLaneDrop - 1) * 160,
           1450 + Math.max(0, bearcatSnackCount - 1) * 95,
           bearySequenceDuration(
-            bearyStageFor(previousSchoolTotal, nextPayload.bearyThresholds),
-            bearyStageFor(nextPayload.schoolTotalToday, nextPayload.bearyThresholds),
+            bearyStageFor(previousBearyTotal, nextPayload.bearyThresholds),
+            bearyStageFor(nextBearyTotal, nextPayload.bearyThresholds),
           ) + 120,
         );
         celebrationTimer.current = window.setTimeout(() => {
@@ -377,7 +445,7 @@ export function LunchStarsBoard() {
       setCelebration(null);
       dispatchBearyAnimation({
         type: "SNAP",
-        total: schoolTotalRef.current,
+        total: bearyTotalRef.current,
         thresholds: bearyThresholdsRef.current,
       });
     };
@@ -385,9 +453,9 @@ export function LunchStarsBoard() {
     const channel = "BroadcastChannel" in window
       ? new BroadcastChannel(LUNCH_STARS_CHANNEL)
       : null;
-    const refreshFromLiveEvent = () => void refresh();
+    const refreshFromLiveEvent = refreshVisibleBoard;
     const refreshFromStorage = (event: StorageEvent) => {
-      if (event.key === LUNCH_STARS_STORAGE_KEY) void refresh();
+      if (event.key === LUNCH_STARS_STORAGE_KEY) refreshVisibleBoard();
     };
 
     channel?.addEventListener("message", refreshFromLiveEvent);
@@ -455,7 +523,7 @@ export function LunchStarsBoard() {
     motionEnabledRef.current = false;
     dispatchBearyAnimation({
       type: "SNAP",
-      total: payload.schoolTotalToday,
+      total: bearyProgressTotal(payload),
       thresholds: payload.bearyThresholds,
     });
     rowAnimations.current.forEach((animation) => animation.cancel());
@@ -467,7 +535,7 @@ export function LunchStarsBoard() {
       fallback.node.style.zIndex = "";
     });
     rowFallbackAnimations.current.clear();
-  }, [motionEnabled, payload.bearyThresholds, payload.schoolTotalToday]);
+  }, [motionEnabled, payload]);
 
   useEffect(() => {
     motionEnabledRef.current = motionEnabled;
@@ -565,6 +633,7 @@ export function LunchStarsBoard() {
   const liveAnnouncement = celebratingClasses
     .map((classroom) => `${classroom.name} now has ${classroom.today} ${classroom.today === 1 ? "star" : "stars"}`)
     .join("; ");
+  const sidebarProgress = bearySidebarProgress(payload, bearyAnimation);
 
   async function toggleFullscreen() {
     try {
@@ -691,7 +760,22 @@ export function LunchStarsBoard() {
           </section>
         </div>
 
-        <aside className="school-summary" aria-label="Whole group stars">
+        <aside className="school-summary"
+          style={{ "--beary-sidebar-fill": sidebarProgress.fillRatio } as React.CSSProperties}
+          aria-label="Whole group stars"
+        >
+          <div
+            className="school-summary__magic-fill"
+            role="progressbar"
+            aria-label={sidebarProgress.label}
+            aria-valuemin={0}
+            aria-valuemax={sidebarProgress.goal}
+            aria-valuenow={sidebarProgress.value}
+          >
+            <span aria-hidden="true">
+              <i /><i /><i /><i /><i /><i /><i /><i />
+            </span>
+          </div>
           <div className="school-summary__title">
             <span className="school-summary__total" aria-label={`${payload.schoolTotalToday} stars today`}>
               <strong>{payload.schoolTotalToday}</strong>
@@ -704,7 +788,8 @@ export function LunchStarsBoard() {
             </div>
           </div>
           <GroupStarBearcat
-            actualTotal={payload.schoolTotalToday}
+            progressTotal={bearyProgressTotal(payload)}
+            todayTotal={payload.schoolTotalToday}
             thresholds={payload.bearyThresholds}
             presentation={bearyAnimation}
             motionEnabled={motionEnabled}

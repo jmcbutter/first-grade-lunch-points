@@ -1,6 +1,9 @@
 import { CLASSROOM_VISUAL_PRESETS } from "@/app/classroom-visuals";
 import { INITIAL_AVATAR_KEYS_BY_CLASS_ID } from "@/app/classroom-avatars";
-import { DEFAULT_BEARY_THRESHOLDS } from "@/app/beary-thresholds";
+import {
+  DEFAULT_BEARY_DAILY_DROP_LIMIT,
+  DEFAULT_BEARY_THRESHOLDS,
+} from "@/app/beary-thresholds";
 import { getD1 } from "@/db";
 
 export type SqlValue = string | number | null;
@@ -44,6 +47,7 @@ const CREATE_STATEMENTS = [
     teen_threshold INTEGER NOT NULL DEFAULT 30,
     adult INTEGER NOT NULL DEFAULT 40,
     swole INTEGER NOT NULL DEFAULT 50,
+    daily_drop_limit INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     CONSTRAINT beary_settings_singleton_check CHECK (id = 1),
     CONSTRAINT beary_settings_thresholds_check CHECK (
@@ -56,7 +60,22 @@ const CREATE_STATEMENTS = [
       AND kid < teen_threshold
       AND teen_threshold < adult
       AND adult < swole
+    ),
+    CONSTRAINT beary_settings_daily_drop_limit_check CHECK (
+      daily_drop_limit BETWEEN 0 AND 999
     )
+  )`,
+  `CREATE TABLE IF NOT EXISTS beary_state (
+    id INTEGER PRIMARY KEY NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'baby',
+    day_start TEXT NOT NULL,
+    day_end TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CONSTRAINT beary_state_singleton_check CHECK (id = 1),
+    CONSTRAINT beary_state_stage_check CHECK (
+      stage IN ('baby', 'toddler', 'kid', 'teen', 'adult', 'swole')
+    ),
+    CONSTRAINT beary_state_day_window_check CHECK (day_start < day_end)
   )`,
   `CREATE TABLE IF NOT EXISTS point_batches (
     id TEXT PRIMARY KEY NOT NULL,
@@ -144,12 +163,12 @@ function boundStatement(
 async function initialize(db: DatabaseBinding) {
   const existing = await db
     .prepare(
-      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('classes', 'beary_settings', 'point_batches', 'point_events', 'login_attempts')",
+      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('classes', 'beary_settings', 'beary_state', 'point_batches', 'point_events', 'login_attempts')",
     )
     .all<{ count: number }>();
   const tableCount = Number(existing.results?.[0]?.count ?? 0);
 
-  if (tableCount < 5) {
+  if (tableCount < 6) {
     await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
   }
 
@@ -204,11 +223,26 @@ async function initialize(db: DatabaseBinding) {
       .run();
   }
 
+  const refreshedBearyColumns = await db
+    .prepare("PRAGMA table_info(beary_settings)")
+    .all<{ name: string }>();
+  const needsDailyDropLimit = !(refreshedBearyColumns.results ?? []).some(
+    (column) => column.name === "daily_drop_limit",
+  );
+
+  if (needsDailyDropLimit) {
+    await db
+      .prepare(
+        "ALTER TABLE beary_settings ADD COLUMN daily_drop_limit INTEGER NOT NULL DEFAULT 0 CHECK (daily_drop_limit BETWEEN 0 AND 999)",
+      )
+      .run();
+  }
+
   await db
     .prepare(
       `INSERT OR IGNORE INTO beary_settings
-         (id, toddler, kid, teen_threshold, adult, swole)
-       VALUES (1, ?, ?, ?, ?, ?)`,
+         (id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit)
+       VALUES (1, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       DEFAULT_BEARY_THRESHOLDS.toddler,
@@ -216,6 +250,7 @@ async function initialize(db: DatabaseBinding) {
       DEFAULT_BEARY_THRESHOLDS.teen,
       DEFAULT_BEARY_THRESHOLDS.adult,
       DEFAULT_BEARY_THRESHOLDS.swole,
+      DEFAULT_BEARY_DAILY_DROP_LIMIT,
     )
     .run();
 

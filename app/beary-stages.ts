@@ -23,6 +23,10 @@ export const BEARY_STAGE_ORDER: readonly BearyStage[] = [
   "swole",
 ];
 
+export function isBearyStage(value: unknown): value is BearyStage {
+  return typeof value === "string" && BEARY_STAGE_ORDER.includes(value as BearyStage);
+}
+
 export const BEARY_STAGE_VISUALS: Record<BearyStage, {
   growthStart: number;
   growthEnd: number;
@@ -31,12 +35,12 @@ export const BEARY_STAGE_VISUALS: Record<BearyStage, {
   mouthDistanceFromBottom: number;
   sceneOffsetX: number;
 }> = {
-  baby: { growthStart: 0.52, growthEnd: 0.62, frameScale: 1.0047, mouthOffsetX: -10.8, mouthDistanceFromBottom: 117.2, sceneOffsetX: 0 },
-  toddler: { growthStart: 0.66, growthEnd: 0.76, frameScale: 1.0353, mouthOffsetX: -4.9, mouthDistanceFromBottom: 128.3, sceneOffsetX: 0 },
-  kid: { growthStart: 0.8, growthEnd: 0.9, frameScale: 0.9573, mouthOffsetX: -3.9, mouthDistanceFromBottom: 130.1, sceneOffsetX: 0 },
-  teen: { growthStart: 0.94, growthEnd: 1.05, frameScale: 0.916, mouthOffsetX: -5.8, mouthDistanceFromBottom: 146.4, sceneOffsetX: 0 },
-  adult: { growthStart: 1.09, growthEnd: 1.2, frameScale: 0.9393, mouthOffsetX: -4.3, mouthDistanceFromBottom: 154, sceneOffsetX: 0 },
-  swole: { growthStart: 1.5, growthEnd: 1.5, frameScale: 1.1319, mouthOffsetX: -0.2, mouthDistanceFromBottom: 172.8, sceneOffsetX: 0 },
+  baby: { growthStart: 0.48, growthEnd: 0.58, frameScale: 1.0047, mouthOffsetX: -10.8, mouthDistanceFromBottom: 117.2, sceneOffsetX: -2.2 },
+  toddler: { growthStart: 0.66, growthEnd: 0.77, frameScale: 1.0353, mouthOffsetX: -4.9, mouthDistanceFromBottom: 128.3, sceneOffsetX: -7.4 },
+  kid: { growthStart: 0.85, growthEnd: 0.96, frameScale: 0.9573, mouthOffsetX: -3.9, mouthDistanceFromBottom: 130.1, sceneOffsetX: -11.7 },
+  teen: { growthStart: 1.05, growthEnd: 1.17, frameScale: 0.916, mouthOffsetX: -5.8, mouthDistanceFromBottom: 146.4, sceneOffsetX: -6 },
+  adult: { growthStart: 1.25, growthEnd: 1.37, frameScale: 0.9393, mouthOffsetX: -4.3, mouthDistanceFromBottom: 154, sceneOffsetX: -0.8 },
+  swole: { growthStart: 1.6, growthEnd: 1.6, frameScale: 1.1319, mouthOffsetX: -0.2, mouthDistanceFromBottom: 172.8, sceneOffsetX: 0.2 },
 };
 
 // At the projectile catch keyframe Swole is airborne and leaned into the jump.
@@ -78,11 +82,16 @@ export function bearyStageFor(total: number, thresholds: BearyThresholds): Beary
   return "baby";
 }
 
-function bearyStageBounds(stage: BearyStage, thresholds: BearyThresholds) {
+export function bearyStageBounds(stage: BearyStage, thresholds: BearyThresholds) {
   const index = BEARY_STAGE_ORDER.indexOf(stage);
   const starts = [0, thresholds.toddler, thresholds.kid, thresholds.teen, thresholds.adult, thresholds.swole];
   const goals = [thresholds.toddler, thresholds.kid, thresholds.teen, thresholds.adult, thresholds.swole, thresholds.swole];
   return { index, start: starts[index], goal: goals[index] };
+}
+
+export function bearyStageBefore(stage: BearyStage): BearyStage {
+  const index = BEARY_STAGE_ORDER.indexOf(stage);
+  return BEARY_STAGE_ORDER[Math.max(0, index - 1)];
 }
 
 export function bearyStageProgressFor(
@@ -108,6 +117,33 @@ export function bearyStageProgressFor(
 
 export function bearyStageProgress(total: number, thresholds: BearyThresholds) {
   return bearyStageProgressFor(bearyStageFor(total, thresholds), total, thresholds);
+}
+
+export function bearyStageProgressFrom(
+  dayStartStage: BearyStage,
+  earnedStars: number,
+  thresholds: BearyThresholds,
+) {
+  const safeEarnedStars = Math.max(0, Math.floor(earnedStars));
+  const progressTotal = bearyStageBounds(dayStartStage, thresholds).start + safeEarnedStars;
+  return {
+    ...bearyStageProgress(progressTotal, thresholds),
+    dayStartStage,
+    earnedStars: safeEarnedStars,
+    progressTotal,
+  };
+}
+
+export function bearyStageAfterCompletedDay(
+  dayStartStage: BearyStage,
+  earnedStars: number,
+  thresholds: BearyThresholds,
+  dailyDropLimit: number,
+) {
+  const progress = bearyStageProgressFrom(dayStartStage, earnedStars, thresholds);
+  return dailyDropLimit > 0 && progress.earnedStars < dailyDropLimit
+    ? bearyStageBefore(progress.stage)
+    : progress.stage;
 }
 
 export function bearyStagesBetween(from: BearyStage, to: BearyStage) {

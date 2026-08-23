@@ -1,4 +1,5 @@
 import type { BearyThresholds } from "./beary-thresholds";
+import type { BearyStage } from "./beary-stages";
 
 export type { BearyThresholds } from "./beary-thresholds";
 
@@ -32,6 +33,11 @@ export type LeaderboardPayload = {
   updatedAt: string;
   schoolTotalToday: number;
   bearyThresholds: BearyThresholds;
+  bearyProgress: {
+    dayStartStage: BearyStage;
+    earnedStars: number;
+    dailyDropLimit: number;
+  };
 };
 
 export type ActivityItem = {

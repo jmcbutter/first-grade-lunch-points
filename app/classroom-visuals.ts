@@ -1,18 +1,18 @@
 export const MAX_CLASSROOMS = 12;
 
 export const CLASSROOM_ACCENT_COLORS = [
-  "#C83E43",
-  "#B07D20",
-  "#AAB0B8",
-  "#A72C34",
-  "#C49A3B",
-  "#7E858E",
-  "#D35459",
-  "#946817",
-  "#D2D5D9",
-  "#862128",
-  "#D2AC55",
-  "#50545A",
+  "#BD2838",
+  "#BA7D12",
+  "#9BA1A8",
+  "#9D1E2D",
+  "#C99020",
+  "#7C838B",
+  "#C93B49",
+  "#91600A",
+  "#BBC0C5",
+  "#7E1724",
+  "#D0A23B",
+  "#555A61",
 ] as const;
 
 export function classroomAccentColor(classroomId: number) {

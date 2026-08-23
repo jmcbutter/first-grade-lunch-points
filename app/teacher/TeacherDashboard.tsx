@@ -18,12 +18,15 @@ import { CLASSROOM_AVATAR_OPTIONS } from "../classroom-avatars";
 import { ClassroomAvatar } from "../ClassroomAvatar";
 import {
   BEARY_THRESHOLD_KEYS,
+  DEFAULT_BEARY_DAILY_DROP_LIMIT,
   DEFAULT_BEARY_THRESHOLDS,
+  validBearyDailyDropLimit,
   type BearyThresholds,
 } from "../beary-thresholds";
 import {
   BEARY_STAGE_LABELS,
-  bearyStageProgress,
+  bearyStageProgressFrom,
+  isBearyStage,
   normalizeBearyThresholds,
   validBearyThresholds,
   type BearyStage,
@@ -437,12 +440,16 @@ const bearyStageSettings: Array<{
 
 function BearyStageSettings({
   thresholds,
-  todayTotal,
+  dayStartStage,
+  earnedStars,
+  dailyDropLimit,
   onSaved,
   onSignedOut,
 }: {
   thresholds: BearyThresholds;
-  todayTotal: number;
+  dayStartStage: BearyStage;
+  earnedStars: number;
+  dailyDropLimit: number;
   onSaved: () => Promise<void>;
   onSignedOut: () => void;
 }) {
@@ -453,6 +460,7 @@ function BearyStageSettings({
     adult: String(thresholds.adult),
     swole: String(thresholds.swole),
   });
+  const [dailyDropDraft, setDailyDropDraft] = useState(String(dailyDropLimit));
   const [status, setStatus] = useState("");
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -468,6 +476,12 @@ function BearyStageSettings({
   const allWholePositive = allFilled && BEARY_THRESHOLD_KEYS.every(
     (key) => Number.isSafeInteger(parsedDraft[key]) && parsedDraft[key] >= 1 && parsedDraft[key] <= 999,
   );
+  const parsedDailyDropLimit = Number(dailyDropDraft);
+  const dailyDropError = dailyDropDraft.trim().length === 0
+    ? "Choose a daily stage goal, or use 0 to turn stage drops off."
+    : !validBearyDailyDropLimit(parsedDailyDropLimit)
+      ? "The daily stage goal must be a whole number from 0 to 999."
+      : "";
   const thresholdError = !allFilled
     ? "Give every stage a star goal."
     : !allWholePositive
@@ -476,11 +490,11 @@ function BearyStageSettings({
         ? "Each stage needs more stars than the stage before it."
         : "";
   const previewThresholds = thresholdError ? thresholds : parsedDraft;
-  const preview = bearyStageProgress(todayTotal, previewThresholds);
+  const preview = bearyStageProgressFrom(dayStartStage, earnedStars, previewThresholds);
   const draftMatchesSaved = BEARY_THRESHOLD_KEYS.every(
     (key) => draft[key] === String(thresholds[key]),
-  );
-  const hasChanges = !thresholdError && !draftMatchesSaved;
+  ) && dailyDropDraft === String(dailyDropLimit);
+  const hasChanges = !thresholdError && !dailyDropError && !draftMatchesSaved;
 
   function resetDraft() {
     setDraft({
@@ -490,13 +504,14 @@ function BearyStageSettings({
       adult: String(thresholds.adult),
       swole: String(thresholds.swole),
     });
+    setDailyDropDraft(String(dailyDropLimit));
     setStatus("");
     setSaveError("");
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (thresholdError || !hasChanges || isSaving) return;
+    if (thresholdError || dailyDropError || !hasChanges || isSaving) return;
     setIsSaving(true);
     setStatus("");
     setSaveError("");
@@ -504,7 +519,10 @@ function BearyStageSettings({
       const response = await fetch("/api/settings/beary", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(parsedDraft),
+        body: JSON.stringify({
+          ...parsedDraft,
+          dailyDropLimit: parsedDailyDropLimit,
+        }),
       });
       if (response.status === 401) {
         onSignedOut();
@@ -514,8 +532,14 @@ function BearyStageSettings({
         setSaveError(await getErrorMessage(response, "Beary’s stage goals could not be saved."));
         return;
       }
-      const result = (await response.json()) as { bearyThresholds?: unknown };
+      const result = (await response.json()) as {
+        bearyThresholds?: unknown;
+        bearyDailyDropLimit?: unknown;
+      };
       const savedThresholds = normalizeBearyThresholds(result.bearyThresholds ?? parsedDraft);
+      const savedDailyDropLimit = validBearyDailyDropLimit(result.bearyDailyDropLimit)
+        ? Number(result.bearyDailyDropLimit)
+        : parsedDailyDropLimit;
       setDraft({
         toddler: String(savedThresholds.toddler),
         kid: String(savedThresholds.kid),
@@ -523,7 +547,8 @@ function BearyStageSettings({
         adult: String(savedThresholds.adult),
         swole: String(savedThresholds.swole),
       });
-      setStatus("Saved! Beary’s new growing goals are ready.");
+      setDailyDropDraft(String(savedDailyDropLimit));
+      setStatus("Saved! Beary’s growing and daily stage goals are ready.");
       announceLunchStarsChange("beary-settings-updated");
       await onSaved();
     } catch {
@@ -560,7 +585,7 @@ function BearyStageSettings({
               unoptimized
             />
             <span>
-              <small>With {todayTotal} ★ today</small>
+              <small>With {earnedStars} ★ this school day</small>
               <strong>{BEARY_STAGE_LABELS[preview.stage]}</strong>
               {preview.nextStage ? (
                 <small>{preview.starsToNext} ★ until {BEARY_STAGE_LABELS[preview.nextStage]}</small>
@@ -615,16 +640,45 @@ function BearyStageSettings({
           ))}
         </div>
 
+        <label className="beary-drop-setting" htmlFor="beary-daily-drop-limit">
+          <span aria-hidden="true">🛡️</span>
+          <span>
+            <strong>Daily stage safety goal</strong>
+            <small>Earn at least this many stars each day the board is used or Beary drops back one stage. Use 0 to turn drops off.</small>
+          </span>
+          <span>
+            <input
+              id="beary-daily-drop-limit"
+              name="dailyDropLimit"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="999"
+              step="1"
+              value={dailyDropDraft}
+              aria-invalid={Boolean(dailyDropError)}
+              aria-describedby={dailyDropError ? "beary-drop-limit-error" : undefined}
+              onChange={(event) => {
+                setDailyDropDraft(event.target.value);
+                setStatus("");
+                setSaveError("");
+              }}
+            />
+            <b aria-hidden="true">★</b>
+          </span>
+        </label>
+
         <div className="beary-settings__actions">
           <div aria-live="polite">
             {thresholdError ? <p className="form-error" id="beary-threshold-error">{thresholdError}</p> : null}
+            {dailyDropError ? <p className="form-error" id="beary-drop-limit-error">{dailyDropError}</p> : null}
             {saveError ? <p className="form-error" role="alert">{saveError}</p> : null}
             {status ? <p className="form-success" role="status">{status}</p> : null}
           </div>
           <button className="quiet-button" type="button" onClick={resetDraft} disabled={draftMatchesSaved || isSaving}>
             Put back saved goals
           </button>
-          <button className="beary-settings__save" type="submit" disabled={!hasChanges || isSaving || Boolean(thresholdError)}>
+          <button className="beary-settings__save" type="submit" disabled={!hasChanges || isSaving || Boolean(thresholdError) || Boolean(dailyDropError)}>
             {isSaving ? "Saving…" : "Save Beary’s stages"}
           </button>
         </div>
@@ -638,6 +692,11 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [bearyThresholds, setBearyThresholds] = useState<BearyThresholds>({
     ...DEFAULT_BEARY_THRESHOLDS,
+  });
+  const [bearyProgress, setBearyProgress] = useState<LeaderboardPayload["bearyProgress"]>({
+    dayStartStage: "baby",
+    earnedStars: 0,
+    dailyDropLimit: DEFAULT_BEARY_DAILY_DROP_LIMIT,
   });
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
@@ -669,6 +728,18 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       const activityPayload = (await activityResponse.json()) as { items?: ActivityItem[] };
       setClasses(leaderboard.classes ?? []);
       setBearyThresholds(normalizeBearyThresholds(leaderboard.bearyThresholds));
+      setBearyProgress({
+        dayStartStage: isBearyStage(leaderboard.bearyProgress?.dayStartStage)
+          ? leaderboard.bearyProgress.dayStartStage
+          : "baby",
+        earnedStars: Number.isSafeInteger(leaderboard.bearyProgress?.earnedStars)
+          && Number(leaderboard.bearyProgress.earnedStars) >= 0
+          ? Number(leaderboard.bearyProgress.earnedStars)
+          : 0,
+        dailyDropLimit: validBearyDailyDropLimit(leaderboard.bearyProgress?.dailyDropLimit)
+          ? Number(leaderboard.bearyProgress.dailyDropLimit)
+          : DEFAULT_BEARY_DAILY_DROP_LIMIT,
+      });
       setActivity(activityPayload.items ?? []);
       setError("");
     } catch {
@@ -1006,7 +1077,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
 
         <BearyStageSettings
           thresholds={bearyThresholds}
-          todayTotal={todayTotal}
+          dayStartStage={bearyProgress.dayStartStage}
+          earnedStars={bearyProgress.earnedStars}
+          dailyDropLimit={bearyProgress.dailyDropLimit}
           onSaved={loadDashboard}
           onSignedOut={onSignedOut}
         />

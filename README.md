@@ -16,7 +16,9 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - Vertical classroom lanes that glide sideways into their new order after an award
 - One large, countable star for every classroom point, dropping down its lane with a bounce and confetti celebration
 - Beary grows through six illustrated stages—Baby, Toddler, Kid, Cool Teen, Office Adult, and Swole—while eating and chomping the group’s stars
-- Protected teacher controls set the five strictly increasing star totals that unlock Beary’s next stage; the public board updates automatically
+- Beary’s entire sidebar fills with magical star liquid to show exact progress through the current stage before he transforms
+- Beary carries earned stages into the next tracked day; partial sidebar progress starts fresh each day the board is used
+- Protected teacher controls set the five strictly increasing stage totals and an optional daily minimum; missing that minimum drops Beary by exactly one stage
 - Six illustrated teacher avatars mapped to the original six classrooms, with animal-picture fallbacks for added rooms
 - Projector controls for full celebrations or a still, highlighted update
 - Keyboard support, screen-reader labels, visible focus, and reduced-motion support
@@ -47,7 +49,7 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
-`classes` stores classroom labels, picture friends, and the selected teacher-avatar key. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual reset marks today’s active batches as undone instead of deleting their records. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+`classes` stores classroom labels, picture friends, and the selected teacher-avatar key. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual reset marks today’s active batches as undone instead of deleting their records. `beary_settings` stores stage goals and the optional daily minimum; `beary_state` stores only Beary’s stage at the start of the current tracked day. Weekends are tracked whenever the board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
 
 ## Adding another avatar
 

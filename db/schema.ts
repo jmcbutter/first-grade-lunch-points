@@ -42,6 +42,7 @@ export const bearySettings = sqliteTable(
     teen: integer("teen_threshold").notNull().default(30),
     adult: integer("adult").notNull().default(40),
     swole: integer("swole").notNull().default(50),
+    dailyDropLimit: integer("daily_drop_limit").notNull().default(0),
     updatedAt: text("updated_at")
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
@@ -60,6 +61,31 @@ export const bearySettings = sqliteTable(
           AND ${table.teen} < ${table.adult}
           AND ${table.adult} < ${table.swole}`,
     ),
+    check(
+      "beary_settings_daily_drop_limit_check",
+      sql`${table.dailyDropLimit} BETWEEN 0 AND 999`,
+    ),
+  ],
+);
+
+export const bearyState = sqliteTable(
+  "beary_state",
+  {
+    id: integer("id").primaryKey(),
+    stage: text("stage").notNull().default("baby"),
+    dayStart: text("day_start").notNull(),
+    dayEnd: text("day_end").notNull(),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    check("beary_state_singleton_check", sql`${table.id} = 1`),
+    check(
+      "beary_state_stage_check",
+      sql`${table.stage} IN ('baby', 'toddler', 'kid', 'teen', 'adult', 'swole')`,
+    ),
+    check("beary_state_day_window_check", sql`${table.dayStart} < ${table.dayEnd}`),
   ],
 );
 

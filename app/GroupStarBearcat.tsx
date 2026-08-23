@@ -20,7 +20,8 @@ import {
 } from "./swole-poses";
 
 type GroupStarBearcatProps = {
-  actualTotal: number;
+  progressTotal: number;
+  todayTotal: number;
   thresholds: BearyThresholds;
   presentation: BearyAnimationState;
   motionEnabled: boolean;
@@ -189,6 +190,7 @@ function SwoleScreenFigure({
                 "--swole-pose-delay": `${sceneDuration * startPercent / 100}ms`,
                 "--swole-pose-duration": `${sceneDuration * (endPercent - startPercent) / 100}ms`,
                 "--swole-pose-scale": asset.visualScale,
+                "--swole-pose-x": `${asset.registrationOffsetX / asset.width * 100}%`,
               } as CSSProperties}
               alt=""
               aria-hidden="true"
@@ -205,7 +207,8 @@ function SwoleScreenFigure({
 }
 
 export function GroupStarBearcat({
-  actualTotal,
+  progressTotal,
+  todayTotal,
   thresholds,
   presentation,
   motionEnabled,
@@ -213,7 +216,8 @@ export function GroupStarBearcat({
   onFanfareAnimationEnd,
   onSwoleActionAnimationEnd,
 }: GroupStarBearcatProps) {
-  const safeTotal = Math.max(0, Math.floor(actualTotal));
+  const safeProgressTotal = Math.max(0, Math.floor(progressTotal));
+  const safeTodayTotal = Math.max(0, Math.floor(todayTotal));
   const stageRef = useRef<HTMLDivElement>(null);
   const spritePreloads = useRef<HTMLImageElement[]>([]);
   const [swoleLayout, setSwoleLayout] = useState<SwoleScreenLayout | null>(null);
@@ -221,11 +225,14 @@ export function GroupStarBearcat({
   const shownStage = presentation.shownStage;
   const incomingStage = presentation.incomingStage;
   const visualTotal = presentation.phase === "idle"
-    ? safeTotal
+    ? safeProgressTotal
     : presentation.cycleTargetTotal;
+  const shownFigureTotal = presentation.phase === "feeding"
+    ? presentation.completedTotal
+    : visualTotal;
   const progress = bearyStageProgressFor(shownStage, visualTotal, thresholds);
   const shownVisual = BEARY_STAGE_VISUALS[shownStage];
-  const growth = stageGrowth(shownStage, visualTotal, thresholds);
+  const growth = stageGrowth(shownStage, shownFigureTotal, thresholds);
   const mouthX = shownVisual.mouthOffsetX * growth;
   const mouthY = 280 - shownVisual.mouthDistanceFromBottom * growth;
   const nextStageLabel = progress.nextStage ? BEARY_STAGE_LABELS[progress.nextStage] : null;
@@ -376,14 +383,14 @@ export function GroupStarBearcat({
   ].filter(Boolean).join(" ");
 
   const accessibleLabel = presentation.phase === "fanfare" && incomingStageLabel
-    ? `Beary is growing from ${stageLabel} into ${incomingStageLabel} after eating ${visualTotal} stars today.`
+    ? `Beary is growing from ${stageLabel} into ${incomingStageLabel} after eating ${safeTodayTotal} stars today.`
     : isSwoleAction
       ? `Swole Beary is catching and throwing ${presentation.feedCount} new ${presentation.feedCount === 1 ? "star" : "stars"} to the classroom columns.`
       : presentation.phase === "feeding"
-        ? `${stageLabel} is eating new stars and will have eaten ${visualTotal} stars today after this snack.`
+        ? `${stageLabel} is eating new stars and will have eaten ${safeTodayTotal} stars today after this snack.`
       : nextStageLabel
-        ? `${stageLabel} has eaten ${safeTotal} stars today. ${progress.starsToNext} more ${progress.starsToNext === 1 ? "star" : "stars"} to become ${nextStageLabel}.`
-        : `${stageLabel} has eaten ${safeTotal} stars today and reached the biggest stage.`;
+        ? `${stageLabel} has eaten ${safeTodayTotal} stars today. ${progress.starsToNext} more ${progress.starsToNext === 1 ? "star" : "stars"} to become ${nextStageLabel}.`
+        : `${stageLabel} has eaten ${safeTodayTotal} stars today and reached the biggest stage.`;
 
   function handleFigureAnimation(event: AnimationEvent<HTMLSpanElement>) {
     if (event.target !== event.currentTarget) return;
@@ -432,7 +439,7 @@ export function GroupStarBearcat({
         <div className="group-star-bearcat__mascot">
           <BearyFigure
             stage={shownStage}
-            total={visualTotal}
+            total={shownFigureTotal}
             thresholds={thresholds}
             variant="shown"
             phaseToken={presentation.phaseToken}

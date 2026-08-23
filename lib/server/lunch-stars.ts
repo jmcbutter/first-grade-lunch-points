@@ -5,12 +5,24 @@ import {
 import { classroomAvatarOption } from "@/app/classroom-avatars";
 import {
   BEARY_THRESHOLD_KEYS,
+  DEFAULT_BEARY_DAILY_DROP_LIMIT,
   DEFAULT_BEARY_THRESHOLDS,
+  validBearyDailyDropLimit,
   type BearyThresholds,
 } from "@/app/beary-thresholds";
+import {
+  bearyStageAfterCompletedDay,
+  bearyStageProgressFrom,
+  isBearyStage,
+  type BearyStage,
+} from "@/app/beary-stages";
 
 import { ApiError } from "./api";
-import { leaderboardWindow, type ScoreBucket } from "./chicago-time";
+import {
+  leaderboardWindow,
+  type LeaderboardWindow,
+  type ScoreBucket,
+} from "./chicago-time";
 import {
   ensureDatabase,
   prepare,
@@ -46,8 +58,18 @@ interface BearySettingsRow {
   teen: number;
   adult: number;
   swole: number;
+  dailyDropLimit: number;
   updatedAt?: string;
 }
+
+interface BearyStateRow {
+  stage: string;
+  dayStart: string;
+  dayEnd: string;
+  updatedAt: string;
+}
+
+type LunchStarsDatabase = Awaited<ReturnType<typeof ensureDatabase>>;
 
 export { MAX_CLASSROOMS } from "@/app/classroom-visuals";
 
@@ -84,6 +106,92 @@ function thresholdsFromRow(row: BearySettingsRow | null): BearyThresholds {
   return thresholds;
 }
 
+function dailyDropLimitFromRow(row: BearySettingsRow | null) {
+  return validBearyDailyDropLimit(row?.dailyDropLimit)
+    ? Number(row?.dailyDropLimit)
+    : DEFAULT_BEARY_DAILY_DROP_LIMIT;
+}
+
+function currentBearyDay(window: LeaderboardWindow): ScoreBucket {
+  return window.today;
+}
+
+async function activePointTotal(db: LunchStarsDatabase, range: ScoreBucket) {
+  const row = await queryOne<{ total: number }>(
+    db,
+    `SELECT COUNT(*) AS total
+     FROM point_events pe
+     INNER JOIN point_batches pb ON pb.id = pe.batch_id
+     WHERE pb.undone_at IS NULL
+       AND pe.created_at >= ?
+       AND pe.created_at < ?`,
+    [range.start, range.end],
+  );
+  return count(row?.total);
+}
+
+async function resolveBearyProgress(
+  db: LunchStarsDatabase,
+  window: LeaderboardWindow,
+  schoolTotalToday: number,
+  thresholds: BearyThresholds,
+  dailyDropLimit: number,
+) {
+  const activeDay = currentBearyDay(window);
+  await prepare(
+    db,
+    `INSERT OR IGNORE INTO beary_state (id, stage, day_start, day_end)
+     VALUES (1, 'baby', ?, ?)`,
+    [activeDay.start, activeDay.end],
+  ).run();
+
+  let state = await queryOne<BearyStateRow>(
+    db,
+    `SELECT stage, day_start AS dayStart, day_end AS dayEnd,
+            updated_at AS updatedAt
+     FROM beary_state
+     WHERE id = 1`,
+  );
+  if (!state) throw new ApiError(500, "Beary’s daily stage could not be loaded.");
+
+  if (state.dayStart < activeDay.start) {
+    const wasBackfilledAfterItsDay = state.updatedAt >= state.dayEnd;
+    let nextStartStage: BearyStage = "baby";
+    if (!wasBackfilledAfterItsDay) {
+      const priorStartStage: BearyStage = isBearyStage(state.stage) ? state.stage : "baby";
+      const priorTotal = await activePointTotal(db, {
+        start: state.dayStart,
+        end: state.dayEnd,
+      });
+      nextStartStage = bearyStageAfterCompletedDay(
+        priorStartStage,
+        priorTotal,
+        thresholds,
+        dailyDropLimit,
+      );
+    }
+    const updatedAt = new Date().toISOString();
+    await prepare(
+      db,
+      `UPDATE beary_state
+       SET stage = ?, day_start = ?, day_end = ?, updated_at = ?
+       WHERE id = 1 AND day_start = ?`,
+      [nextStartStage, activeDay.start, activeDay.end, updatedAt, state.dayStart],
+    ).run();
+    state = await queryOne<BearyStateRow>(
+      db,
+      `SELECT stage, day_start AS dayStart, day_end AS dayEnd,
+              updated_at AS updatedAt
+       FROM beary_state
+       WHERE id = 1`,
+    );
+    if (!state) throw new ApiError(500, "Beary’s daily stage could not be updated.");
+  }
+
+  const dayStartStage: BearyStage = isBearyStage(state.stage) ? state.stage : "baby";
+  return bearyStageProgressFrom(dayStartStage, schoolTotalToday, thresholds);
+}
+
 export async function getLeaderboard(now = new Date()) {
   const db = await ensureDatabase();
   const window = leaderboardWindow(now);
@@ -105,7 +213,7 @@ export async function getLeaderboard(now = new Date()) {
     range.end,
   ]);
 
-  const [classRows, aggregateRows, stateRow, settingsRow] = await Promise.all([
+  const [classRows, aggregateRows, settingsRow] = await Promise.all([
     queryAll<ClassRow>(
       db,
       "SELECT id, name, mascot, avatar_key AS avatarKey, color, shape FROM classes ORDER BY sort_order, id",
@@ -121,20 +229,10 @@ export async function getLeaderboard(now = new Date()) {
        GROUP BY pe.class_id`,
       [...bucketBindings, window.earliest, window.now],
     ),
-    queryOne<{ updatedAt: string | null }>(
-      db,
-      `SELECT MAX(changed_at) AS updatedAt
-       FROM (
-         SELECT MAX(updated_at) AS changed_at FROM classes
-         UNION ALL
-         SELECT MAX(updated_at) AS changed_at FROM beary_settings
-         UNION ALL
-         SELECT MAX(COALESCE(undone_at, created_at)) AS changed_at FROM point_batches
-       )`,
-    ),
     queryOne<BearySettingsRow>(
       db,
       `SELECT toddler, kid, teen_threshold AS teen, adult, swole,
+              daily_drop_limit AS dailyDropLimit,
               updated_at AS updatedAt
        FROM beary_settings
        WHERE id = 1`,
@@ -168,14 +266,43 @@ export async function getLeaderboard(now = new Date()) {
     };
   });
 
+  const schoolTotalToday = classes.reduce(
+    (total, classroom) => total + classroom.today,
+    0,
+  );
+  const bearyThresholds = thresholdsFromRow(settingsRow);
+  const dailyDropLimit = dailyDropLimitFromRow(settingsRow);
+  const bearyDayProgress = await resolveBearyProgress(
+    db,
+    window,
+    schoolTotalToday,
+    bearyThresholds,
+    dailyDropLimit,
+  );
+  const stateRow = await queryOne<{ updatedAt: string | null }>(
+    db,
+    `SELECT MAX(changed_at) AS updatedAt
+     FROM (
+       SELECT MAX(updated_at) AS changed_at FROM classes
+       UNION ALL
+       SELECT MAX(updated_at) AS changed_at FROM beary_settings
+       UNION ALL
+       SELECT MAX(updated_at) AS changed_at FROM beary_state
+       UNION ALL
+       SELECT MAX(COALESCE(undone_at, created_at)) AS changed_at FROM point_batches
+     )`,
+  );
+
   return {
     classes,
     updatedAt: stateRow?.updatedAt ?? window.now,
-    schoolTotalToday: classes.reduce(
-      (total, classroom) => total + classroom.today,
-      0,
-    ),
-    bearyThresholds: thresholdsFromRow(settingsRow),
+    schoolTotalToday,
+    bearyThresholds,
+    bearyProgress: {
+      dayStartStage: bearyDayProgress.dayStartStage,
+      earnedStars: bearyDayProgress.earnedStars,
+      dailyDropLimit,
+    },
   };
 }
 
@@ -230,24 +357,63 @@ export function normalizedBearyThresholds(
   return normalized;
 }
 
-export async function updateBearyThresholds(
-  thresholds: BearyThresholds,
-) {
+export function normalizedBearySettings(body: Record<string, unknown>) {
+  const allowedKeys = new Set<string>([...BEARY_THRESHOLD_KEYS, "dailyDropLimit"]);
+  if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
+    throw new ApiError(400, "Beary settings contain an unsupported field.");
+  }
+  const thresholdBody = Object.fromEntries(
+    BEARY_THRESHOLD_KEYS.map((key) => [key, body[key]]),
+  );
+  const thresholds = normalizedBearyThresholds(thresholdBody);
+  if (
+    Object.prototype.hasOwnProperty.call(body, "dailyDropLimit")
+    && !validBearyDailyDropLimit(body.dailyDropLimit)
+  ) {
+    throw new ApiError(400, "The daily stage goal must be a whole number from 0 to 999.");
+  }
+  return {
+    thresholds,
+    dailyDropLimit: Object.prototype.hasOwnProperty.call(body, "dailyDropLimit")
+      ? Number(body.dailyDropLimit)
+      : undefined,
+  };
+}
+
+export async function updateBearySettings({
+  thresholds,
+  dailyDropLimit,
+}: {
+  thresholds: BearyThresholds;
+  dailyDropLimit?: number;
+}) {
   const db = await ensureDatabase();
   const updatedAt = new Date().toISOString();
+  const current = dailyDropLimit === undefined
+    ? await queryOne<BearySettingsRow>(
+        db,
+        `SELECT toddler, kid, teen_threshold AS teen, adult, swole,
+                daily_drop_limit AS dailyDropLimit
+         FROM beary_settings
+         WHERE id = 1`,
+      )
+    : null;
+  const savedDailyDropLimit = dailyDropLimit ?? dailyDropLimitFromRow(current);
   const row = await queryOne<BearySettingsRow>(
     db,
     `INSERT INTO beary_settings
-       (id, toddler, kid, teen_threshold, adult, swole, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?)
+       (id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        toddler = excluded.toddler,
        kid = excluded.kid,
        teen_threshold = excluded.teen_threshold,
        adult = excluded.adult,
        swole = excluded.swole,
+       daily_drop_limit = excluded.daily_drop_limit,
        updated_at = excluded.updated_at
      RETURNING toddler, kid, teen_threshold AS teen, adult, swole,
+               daily_drop_limit AS dailyDropLimit,
                updated_at AS updatedAt`,
     [
       thresholds.toddler,
@@ -255,6 +421,7 @@ export async function updateBearyThresholds(
       thresholds.teen,
       thresholds.adult,
       thresholds.swole,
+      savedDailyDropLimit,
       updatedAt,
     ],
   );
@@ -265,8 +432,13 @@ export async function updateBearyThresholds(
 
   return {
     bearyThresholds: thresholdsFromRow(row),
+    bearyDailyDropLimit: dailyDropLimitFromRow(row),
     updatedAt: row.updatedAt ?? updatedAt,
   };
+}
+
+export async function updateBearyThresholds(thresholds: BearyThresholds) {
+  return updateBearySettings({ thresholds });
 }
 
 export async function awardPoints(classIds: number[]) {

@@ -58,11 +58,8 @@ test("server-renders the projector-first vertical Lunch Stars leaderboard", asyn
   assert.match(html, /data-beary-stage="baby"/i);
   assert.match(html, /Baby Beary has eaten 0 stars today/i);
   assert.match(html, /school-summary__total[\s\S]*?<strong>0<\/strong>[\s\S]*?stars today/i);
-  assert.doesNotMatch(
-    html,
-    /Progress from Baby Beary|role="progressbar"|group-star-bearcat__(?:level|meter|track|fill|count)/i,
-    "the projector should keep stage names accessible without visibly rendering names or a progress meter",
-  );
+  assert.match(html, /role="progressbar"/i);
+  assert.match(html, /0 of 10 stars toward Toddler Beary/i);
   assert.match(html, /Sunny Bunnies/i);
   assert.match(html, /Teacher/i);
   assert.doesNotMatch(
@@ -217,6 +214,83 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
 });
 
+test("shared UI artwork and controls use centered two-axis registration", async () => {
+  const styles = await readFile(
+    new URL("../app/globals.css", import.meta.url),
+    "utf8",
+  );
+  const expectCenteredRule = (selector, patterns) => {
+    const rules = cssDeclarationBlocks(styles, selector);
+    assert.ok(
+      rules.some((rule) => patterns.every((pattern) => pattern.test(rule))),
+      `${selector} should center its visible content on both axes`,
+    );
+  };
+
+  expectCenteredRule(".classroom-avatar img", [
+    /object-fit:\s*contain/,
+    /object-position:\s*50% 50%/,
+  ]);
+  for (const selector of [
+    ".classroom-avatar__emoji",
+    ".star-tower__glyph",
+    ".star-tower__symbol",
+  ]) {
+    expectCenteredRule(selector, [
+      /display:\s*grid/,
+      /width:\s*100%/,
+      /height:\s*100%/,
+      /place-items:\s*center/,
+    ]);
+  }
+  expectCenteredRule(".leaderboard-lane__class", [
+    /align-content:\s*center/,
+    /justify-items:\s*center/,
+    /padding-top:\s*0/,
+  ]);
+  expectCenteredRule(".school-summary__total", [
+    /align-items:\s*center/,
+    /justify-items:\s*center/,
+    /justify-content:\s*center/,
+  ]);
+  for (const selector of [
+    ".teacher-class-card__score",
+    ".journey-total",
+  ]) {
+    expectCenteredRule(selector, [/align-items:\s*center/]);
+  }
+  for (const selector of [
+    ".class-avatar-picker label",
+    ".mascot-picker label",
+  ]) {
+    expectCenteredRule(selector, [/display:\s*grid/, /align-content:\s*center/]);
+  }
+  expectCenteredRule(".lunch-stop__free-stars", [
+    /align-content:\s*center/,
+    /align-items:\s*center/,
+    /justify-content:\s*center/,
+  ]);
+  expectCenteredRule(".scoreboard-kind-row > span", [
+    /align-items:\s*center/,
+    /justify-content:\s*center/,
+    /padding:\s*4px 7px/,
+  ]);
+  expectCenteredRule(".scoreboard-kind-row b", [
+    /translate:\s*0 1px/,
+  ]);
+  expectCenteredRule(".scoreboard-kind-row small", [
+    /translate:\s*0 1px/,
+  ]);
+  expectCenteredRule(".star-tower__symbol", [
+    /translate:\s*-3px 0/,
+  ]);
+  assert.doesNotMatch(
+    styles,
+    /\.scoreboard-kind-row > span\s*\{[^}]*padding-(?:left|right):/,
+    "kind-choice chips should not use one-sided horizontal padding",
+  );
+});
+
 test("Beary's sidebar stacking context stays above the leaderboard without clipping at any viewport", async () => {
   const [board, styles] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
@@ -330,7 +404,7 @@ test("vertical lane reordering supports a projector motion override and non-WAAP
   assert.match(styles, /\.board-shell\.motion-off \.leaderboard-lane\.is-new-star[\s\S]*outline:/);
 });
 
-test("the school total advances a centered, topmost, growing and chomping Beary without labels or a meter", async () => {
+test("the school total advances a centered, topmost, growing and chomping Beary in a magical filling sidebar", async () => {
   const [board, bearcat, bearyStages, styles] = await Promise.all([
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
@@ -339,7 +413,8 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   ]);
 
   assert.match(board, /<GroupStarBearcat/);
-  assert.match(board, /<GroupStarBearcat[\s\S]*actualTotal=\{payload\.schoolTotalToday\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*progressTotal=\{bearyProgressTotal\(payload\)\}/);
+  assert.match(board, /<GroupStarBearcat[\s\S]*todayTotal=\{payload\.schoolTotalToday\}/);
   assert.match(board, /<GroupStarBearcat[\s\S]*thresholds=\{payload\.bearyThresholds\}/);
   assert.match(board, /<GroupStarBearcat[\s\S]*presentation=\{bearyAnimation\}/);
   assert.match(board, /<GroupStarBearcat[\s\S]*motionEnabled=\{motionEnabled\}/);
@@ -354,12 +429,18 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   const summarySource = board.slice(summaryStart, summaryEnd);
   assert.match(summarySource, /<strong>\{payload\.schoolTotalToday\}<\/strong>/);
   assert.match(summarySource, /<strong>Feed Beary!<\/strong>/);
+  assert.match(summarySource, /className="school-summary__magic-fill"/);
+  assert.match(summarySource, /role="progressbar"/);
+  assert.match(summarySource, /aria-valuemin=\{0\}/);
+  assert.match(summarySource, /aria-valuemax=\{sidebarProgress\.goal\}/);
+  assert.match(summarySource, /aria-valuenow=\{sidebarProgress\.value\}/);
   assert.ok(
     summarySource.indexOf("school-summary__total") < summarySource.indexOf("<GroupStarBearcat"),
     "the exact star total and Feed Beary heading should appear above the mascot",
   );
 
-  assert.match(bearcat, /const safeTotal = Math\.max\(0, Math\.floor\(actualTotal\)\)/);
+  assert.match(bearcat, /const safeProgressTotal = Math\.max\(0, Math\.floor\(progressTotal\)\)/);
+  assert.match(bearcat, /const safeTodayTotal = Math\.max\(0, Math\.floor\(todayTotal\)\)/);
   assert.match(bearcat, /const shownStage = presentation\.shownStage/);
   assert.match(bearcat, /const incomingStage = presentation\.incomingStage/);
   assert.match(bearcat, /const progress = bearyStageProgressFor\(shownStage, visualTotal, thresholds\)/);
@@ -381,11 +462,11 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-open\.png`\}/);
   assert.match(bearcat, /group-star-bearcat__frame--closed/);
   assert.match(bearcat, /group-star-bearcat__frame--open/);
-  assert.doesNotMatch(
-    bearcat,
-    /group-star-bearcat__(?:level|meter|track|fill|count)|role="progressbar"|--bearcat-fill/,
-    "the public Beary should not render a stage label or star progress bar",
-  );
+  assert.doesNotMatch(bearcat, /group-star-bearcat__meter|role="progressbar"/);
+  assert.match(board, /function bearySidebarProgress\(/);
+  assert.match(board, /const shownTotal = presentation\.phase === "feeding"[\s\S]*presentation\.completedTotal/);
+  assert.match(board, /const progress = bearyStageProgressFor\([\s\S]*presentation\.shownStage,[\s\S]*shownTotal/);
+  assert.match(board, /"--beary-sidebar-fill": sidebarProgress\.fillRatio/);
   assert.doesNotMatch(
     bearcat,
     /swole-screen-scene__title|Swole Beary unlocked!/i,
@@ -414,8 +495,9 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   const stageOffsets = [...bearyStages.matchAll(/sceneOffsetX:\s*(-?\d+(?:\.\d+)?)/g)];
   assert.equal(stageOffsets.length, 6, "every Beary stage should declare its registration offset");
   assert.ok(
-    stageOffsets.every(([, offset]) => Number(offset) === 0),
-    "every stage, including Swole, should remain centered",
+    stageOffsets.some(([, offset]) => Number(offset) !== 0)
+      && stageOffsets.every(([, offset]) => Math.abs(Number(offset)) <= 12),
+    "artwork-specific registration should correct small transparent-margin drift",
   );
   assert.match(
     styles,
@@ -437,10 +519,21 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
     /\.swole-screen-scene__figure\s*\{[^}]*z-index:\s*10;/,
     "the full-screen Swole artwork should sit above the scene effects and flying stars",
   );
+  assert.match(
+    styles,
+    /\.school-summary__magic-fill\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*overflow:\s*hidden;[^}]*border-radius:\s*inherit/,
+  );
+  assert.match(
+    styles,
+    /\.school-summary__magic-fill > span\s*\{[^}]*bottom:\s*0;[^}]*height:\s*calc\(var\(--beary-sidebar-fill\) \* 100%\)[^}]*linear-gradient\(\s*180deg,[^}]*transition:\s*height/,
+  );
+  assert.match(styles, /@keyframes bearySidebarWave/);
+  assert.match(styles, /@keyframes bearySidebarSparkle/);
+  assert.doesNotMatch(styles, /\.group-star-bearcat__meter/);
   assert.doesNotMatch(
     styles,
-    /\.group-star-bearcat__(?:level|meter|track|fill|count)\b|\.swole-screen-scene__title\b|\.beary-stage-fanfare\s*>\s*strong\b/,
-    "removed public labels and meter controls should not leave dead presentation CSS",
+    /\.swole-screen-scene__title\b|\.beary-stage-fanfare\s*>\s*strong\b/,
+    "removed public stage titles should not return with the meter",
   );
   assert.match(styles, /\.group-star-bearcat__drops i\s*\{[\s\S]*animation:\s*bearcatStarFeed/);
   assert.match(styles, /\.group-star-bearcat\.is-feeding \.group-star-bearcat__figure--shown \.group-star-bearcat__art\s*\{[\s\S]*animation:\s*bearcatNibble/);

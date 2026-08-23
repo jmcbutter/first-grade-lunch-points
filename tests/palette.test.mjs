@@ -72,10 +72,10 @@ test("the site exposes one canonical Mena palette with accessible text colors", 
       ].map((key) => [key, resolveHex(properties, key)]),
     ),
     {
-      "--palette-red": "#c83e43",
-      "--palette-black": "#171717",
-      "--palette-silver": "#aab0b8",
-      "--palette-gold": "#b07d20",
+      "--palette-red": "#bd2838",
+      "--palette-black": "#181818",
+      "--palette-silver": "#9ba1a8",
+      "--palette-gold": "#ba7d12",
       "--palette-white": "#ffffff",
     },
   );
@@ -159,7 +159,10 @@ test("projector and teacher views share the final palette surface and button ove
   assert.match(projectorSurfaces, /\.scoreboard/);
   assert.match(projectorSurfaces, /\.school-summary/);
   assert.match(projectorSurfaces, /border-color:\s*var\(--palette-silver\)/);
-  assert.match(projectorSurfaces, /background-color:\s*var\(--palette-white\)/);
+  assert.match(
+    projectorSurfaces,
+    /background-color:\s*color-mix\(in srgb, var\(--palette-white\) 78%, var\(--palette-silver-soft\)\)/,
+  );
 
   const projectorControls = cssRule(palette, ".teacher-link,");
   assert.match(projectorControls, /\.timeframe-tabs button\.is-active/);
@@ -183,7 +186,10 @@ test("projector and teacher views share the final palette surface and button ove
   ]) {
     assert.match(teacherSurfaces, new RegExp(selector.replaceAll(".", "\\.")));
   }
-  assert.match(teacherSurfaces, /background-color:\s*var\(--palette-white\)/);
+  assert.match(
+    teacherSurfaces,
+    /background-color:\s*color-mix\(in srgb, var\(--palette-white\) 80%, var\(--palette-silver-soft\)\)/,
+  );
 
   const awardButton = cssRule(palette, ".award-button");
   assert.match(awardButton, /border-color:\s*var\(--palette-black\)/);
@@ -232,6 +238,16 @@ test("browser chrome and celebration effects stay inside the palette", async () 
   const themeColor = layout.match(/themeColor:\s*"(#[0-9a-f]{6})"/iu);
   assert.ok(themeColor, "viewport metadata should set a theme color");
   assert.equal(themeColor[1].toLowerCase(), resolveHex(properties, "--cream"));
+
+  const magicalLiquid = cssRule(styles, ".school-summary__magic-fill > span");
+  for (const token of ["gold", "silver", "red", "white"]) {
+    assert.match(
+      magicalLiquid,
+      new RegExp(`var\\(--palette-${token}\\)`),
+      `the magical liquid should use the ${token} school color`,
+    );
+  }
+  assert.doesNotMatch(magicalLiquid, /palette-black|purple|pink|#[0-9a-f]{3,8}/iu);
 
   const paletteStart = styles.indexOf("/* Mena palette:");
   const palette = styles.slice(paletteStart);
