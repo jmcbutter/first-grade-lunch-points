@@ -2,7 +2,6 @@ import {
   CLASSROOM_VISUAL_PRESETS,
   MAX_CLASSROOMS,
 } from "@/app/classroom-visuals";
-import { classroomAvatarOption } from "@/app/classroom-avatars";
 import {
   BEARY_THRESHOLD_KEYS,
   DEFAULT_BEARY_DAILY_DROP_LIMIT,
@@ -28,6 +27,11 @@ import {
 
 import { ApiError } from "./api";
 import {
+  classroomAvatarExists,
+  listClassroomAvatars,
+  normalizedAvatarId,
+} from "./classroom-avatar-storage";
+import {
   leaderboardWindow,
   type LeaderboardWindow,
   type ScoreBucket,
@@ -45,7 +49,7 @@ interface ClassRow {
   name: string;
   mascot: string;
   lunchGroupId: number;
-  avatarKey: string | null;
+  avatarId: string | null;
   color: string;
   shape: string;
 }
@@ -119,15 +123,16 @@ async function activeLunchGroupId(db: LunchStarsDatabase) {
 
 export async function getLunchGroupSetup() {
   const db = await ensureDatabase();
-  const [activeId, classrooms] = await Promise.all([
+  const [activeId, classrooms, avatarOptions] = await Promise.all([
     activeLunchGroupId(db),
     queryAll<ClassRow>(
       db,
       `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
-              avatar_key AS avatarKey, color, shape
+              avatar_id AS avatarId, color, shape
        FROM classes
        ORDER BY sort_order, id`,
     ),
+    listClassroomAvatars(),
   ]);
 
   return {
@@ -138,6 +143,7 @@ export async function getLunchGroupSetup() {
       id: Number(classroom.id),
       lunchGroupId: Number(classroom.lunchGroupId),
     })),
+    avatarOptions,
   };
 }
 
@@ -336,7 +342,7 @@ export async function getLeaderboard(now = new Date()) {
     queryAll<ClassRow>(
       db,
       `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
-              avatar_key AS avatarKey, color, shape
+              avatar_id AS avatarId, color, shape
        FROM classes
        WHERE lunch_group_id = ?
        ORDER BY sort_order, id`,
@@ -385,7 +391,7 @@ export async function getLeaderboard(now = new Date()) {
       name: classroom.name,
       mascot: classroom.mascot,
       lunchGroupId: Number(classroom.lunchGroupId),
-      avatarKey: classroom.avatarKey,
+      avatarId: classroom.avatarId,
       color: classroom.color,
       shape: classroom.shape,
       today: count(totals?.today),
@@ -880,7 +886,7 @@ export async function getRecentActivity(limit = 20) {
     classId: number;
     className: string;
     mascot: string;
-    avatarKey: string | null;
+    avatarId: string | null;
     createdAt: string;
   }>(
     db,
@@ -890,7 +896,7 @@ export async function getRecentActivity(limit = 20) {
        pe.class_id AS classId,
        c.name AS className,
        c.mascot AS mascot,
-       c.avatar_key AS avatarKey,
+       c.avatar_id AS avatarId,
        pe.created_at AS createdAt
      FROM point_events pe
      INNER JOIN point_batches pb ON pb.id = pe.batch_id
@@ -912,7 +918,7 @@ export async function getRecentActivity(limit = 20) {
       classId: Number(item.classId),
       className: item.className,
       mascot: item.mascot,
-      avatarKey: item.avatarKey,
+      avatarId: item.avatarId,
       createdAt: item.createdAt,
     })),
   };
@@ -956,7 +962,7 @@ export function normalizedClassMascot(body: Record<string, unknown>) {
 
 export interface ClassUpdate {
   name?: string;
-  avatarKey?: string | null;
+  avatarId?: string | null;
   lunchGroupId?: number;
 }
 
@@ -964,32 +970,25 @@ export function normalizedClassUpdate(
   body: Record<string, unknown>,
   allowId = false,
 ): ClassUpdate {
-  const allowedKeys = new Set(["name", "avatarKey", "lunchGroupId"]);
+  const allowedKeys = new Set(["name", "avatarId", "lunchGroupId"]);
   if (allowId) allowedKeys.add("id");
   if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
     throw new ApiError(400, "Class details contain an unsupported field.");
   }
 
   const hasName = Object.prototype.hasOwnProperty.call(body, "name");
-  const hasAvatarKey = Object.prototype.hasOwnProperty.call(body, "avatarKey");
+  const hasAvatarId = Object.prototype.hasOwnProperty.call(body, "avatarId");
   const hasLunchGroupId = Object.prototype.hasOwnProperty.call(body, "lunchGroupId");
-  if (!hasName && !hasAvatarKey && !hasLunchGroupId) {
+  if (!hasName && !hasAvatarId && !hasLunchGroupId) {
     throw new ApiError(400, "Change the classroom name, picture, or lunch group.");
   }
 
   const update: ClassUpdate = {};
   if (hasName) update.name = normalizedClassName(body.name);
-  if (hasAvatarKey) {
-    if (body.avatarKey === null) {
-      update.avatarKey = null;
-    } else if (
-      typeof body.avatarKey === "string" &&
-      classroomAvatarOption(body.avatarKey.normalize("NFKC").trim())
-    ) {
-      update.avatarKey = body.avatarKey.normalize("NFKC").trim();
-    } else {
-      throw new ApiError(400, "Choose a picture from the avatar library.");
-    }
+  if (hasAvatarId) {
+    update.avatarId = body.avatarId === null
+      ? null
+      : normalizedAvatarId(body.avatarId);
   }
   if (hasLunchGroupId) {
     update.lunchGroupId = validLunchGroupId(body.lunchGroupId);
@@ -1012,7 +1011,7 @@ export async function updateClass(id: number, update: ClassUpdate) {
   const current = await queryOne<ClassRow>(
     db,
     `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
-            avatar_key AS avatarKey, color, shape
+            avatar_id AS avatarId, color, shape
      FROM classes
      WHERE id = ?`,
     [id],
@@ -1023,9 +1022,9 @@ export async function updateClass(id: number, update: ClassUpdate) {
   }
 
   const name = update.name ?? current.name;
-  const avatarKey = update.avatarKey === undefined
-    ? current.avatarKey
-    : update.avatarKey;
+  const avatarId = update.avatarId === undefined
+    ? current.avatarId
+    : update.avatarId;
   const lunchGroupId = update.lunchGroupId ?? Number(current.lunchGroupId);
 
   if (name.toLocaleLowerCase("en-US") !== current.name.toLocaleLowerCase("en-US")) {
@@ -1040,11 +1039,15 @@ export async function updateClass(id: number, update: ClassUpdate) {
   }
 
   const updatedAt = new Date().toISOString();
-  const avatarOwner = avatarKey && avatarKey !== current.avatarKey
+  if (avatarId && avatarId !== current.avatarId && !(await classroomAvatarExists(avatarId))) {
+    throw new ApiError(400, "Choose a picture from the avatar library.");
+  }
+
+  const avatarOwner = avatarId && avatarId !== current.avatarId
     ? await queryOne<{ id: number }>(
         db,
-        "SELECT id FROM classes WHERE avatar_key = ? AND id != ?",
-        [avatarKey, id],
+        "SELECT id FROM classes WHERE avatar_id = ? AND id != ?",
+        [avatarId, id],
       )
     : null;
 
@@ -1053,16 +1056,16 @@ export async function updateClass(id: number, update: ClassUpdate) {
       const statements = [
         prepare(
           db,
-          "UPDATE classes SET avatar_key = NULL, updated_at = ? WHERE id IN (?, ?)",
+          "UPDATE classes SET avatar_id = NULL, updated_at = ? WHERE id IN (?, ?)",
           [updatedAt, id, Number(avatarOwner.id)],
         ),
       ];
-      if (current.avatarKey) {
+      if (current.avatarId) {
         statements.push(
           prepare(
             db,
-            "UPDATE classes SET avatar_key = ?, updated_at = ? WHERE id = ?",
-            [current.avatarKey, updatedAt, Number(avatarOwner.id)],
+            "UPDATE classes SET avatar_id = ?, updated_at = ? WHERE id = ?",
+            [current.avatarId, updatedAt, Number(avatarOwner.id)],
           ),
         );
       }
@@ -1070,9 +1073,9 @@ export async function updateClass(id: number, update: ClassUpdate) {
         prepare(
           db,
           `UPDATE classes
-           SET name = ?, avatar_key = ?, lunch_group_id = ?, updated_at = ?
+           SET name = ?, avatar_id = ?, lunch_group_id = ?, updated_at = ?
            WHERE id = ?`,
-          [name, avatarKey, lunchGroupId, updatedAt, id],
+          [name, avatarId, lunchGroupId, updatedAt, id],
         ),
       );
       await db.batch(statements);
@@ -1080,9 +1083,9 @@ export async function updateClass(id: number, update: ClassUpdate) {
       await prepare(
         db,
         `UPDATE classes
-         SET name = ?, avatar_key = ?, lunch_group_id = ?, updated_at = ?
+         SET name = ?, avatar_id = ?, lunch_group_id = ?, updated_at = ?
          WHERE id = ?`,
-        [name, avatarKey, lunchGroupId, updatedAt, id],
+        [name, avatarId, lunchGroupId, updatedAt, id],
       ).run();
     }
   } catch (error) {
@@ -1095,7 +1098,7 @@ export async function updateClass(id: number, update: ClassUpdate) {
   const classroom = await queryOne<UpdatedClassRow>(
     db,
     `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
-            avatar_key AS avatarKey, color, shape,
+            avatar_id AS avatarId, color, shape,
             updated_at AS updatedAt
      FROM classes
      WHERE id = ?`,
@@ -1133,7 +1136,7 @@ export async function createClass(name: string, mascot: string) {
   const classroom = await queryOne<CreatedClassRow>(
     db,
     `INSERT INTO classes
-       (id, name, mascot, lunch_group_id, avatar_key, color, shape, sort_order)
+       (id, name, mascot, lunch_group_id, avatar_id, color, shape, sort_order)
      SELECT
        COALESCE(MAX(id), 0) + 1,
        ?,
@@ -1160,7 +1163,7 @@ export async function createClass(name: string, mascot: string) {
        name,
        mascot,
        lunch_group_id AS lunchGroupId,
-       avatar_key AS avatarKey,
+       avatar_id AS avatarId,
        color,
        shape,
        sort_order AS sortOrder`,
@@ -1208,7 +1211,7 @@ export async function createClass(name: string, mascot: string) {
       name: classroom.name,
       mascot: classroom.mascot,
       lunchGroupId: Number(classroom.lunchGroupId),
-      avatarKey: classroom.avatarKey,
+      avatarId: classroom.avatarId,
       color: classroom.color,
       shape: classroom.shape,
     },

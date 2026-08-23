@@ -1,22 +1,20 @@
 import Image from "next/image";
-import { classroomAvatarOption } from "./classroom-avatars";
+import { classroomAvatarUrl } from "./classroom-avatar";
 
 export function ClassroomAvatar({
-  avatarKey,
+  avatarId,
   mascot,
 }: {
-  avatarKey?: string | null;
+  avatarId?: string | null;
   mascot: string;
 }) {
-  const teacherAvatar = classroomAvatarOption(avatarKey);
-
   return (
-    <span className={`classroom-avatar${teacherAvatar ? " has-teacher" : ""}`} aria-hidden="true">
-      {teacherAvatar ? (
+    <span className={`classroom-avatar${avatarId ? " has-teacher" : ""}`} aria-hidden="true">
+      {avatarId ? (
         <Image
-          src={teacherAvatar.src}
-          width={512}
-          height={512}
+          src={classroomAvatarUrl(avatarId)}
+          width={256}
+          height={256}
           alt=""
           draggable="false"
           unoptimized

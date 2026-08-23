@@ -33,93 +33,124 @@ test("teacher-created classes use a protected and bounded API", async () => {
   assert.match(pointsRoute, /Choose between one and \$\{MAX_CLASSROOMS\} classes/);
 });
 
-test("teacher avatars are catalog-backed, persisted, and safely swapped", async () => {
+test("teacher avatars are small D1 blobs with protected upload and delivery", async () => {
   const [
-    catalog,
     schema,
     migration,
     database,
+    seeds,
     service,
-    classRoute,
-    classIdRoute,
+    avatarStorage,
+    avatarListRoute,
+    avatarImageRoute,
+    avatarUploadRoute,
+    avatarPreparation,
     types,
   ] = await Promise.all([
-    readFile(new URL("../app/classroom-avatars.ts", import.meta.url), "utf8"),
     readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
-    readFile(new URL("../drizzle/0002_flawless_tempest.sql", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0009_woozy_true_believers.sql", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/database.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/default-classroom-avatars.ts", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/classes/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/classes/[id]/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/classroom-avatar-storage.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/avatars/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/avatars/[id]/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/classes/[id]/avatar/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/prepare-classroom-avatar.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/lunch-stars-types.ts", import.meta.url), "utf8"),
   ]);
 
-  assert.match(catalog, /export const CLASSROOM_AVATAR_OPTIONS = \[/);
-  for (let avatarNumber = 1; avatarNumber <= 6; avatarNumber += 1) {
-    assert.match(
-      catalog,
-      new RegExp(`key: "teacher-${avatarNumber}"[\\s\\S]*?src: "/teacher-avatar-${avatarNumber}\\.png"`),
-    );
-    assert.match(
-      catalog,
-      new RegExp(`${avatarNumber}: "teacher-${avatarNumber}"`),
-    );
-    assert.match(
-      migration,
-      new RegExp(`WHEN ${avatarNumber} THEN 'teacher-${avatarNumber}'`),
-    );
-  }
-  assert.match(catalog, /classroomAvatarOption\(key: string \| null \| undefined\)/);
-
-  assert.match(schema, /avatarKey: text\("avatar_key"\),/);
-  assert.doesNotMatch(schema, /avatarKey: text\("avatar_key"\)\.notNull/);
-  assert.match(schema, /uniqueIndex\("classes_avatar_key_idx"\)/);
-  assert.match(schema, /where\(sql`\$\{table\.avatarKey\} is not null`\)/);
-  assert.match(migration, /ALTER TABLE `classes` ADD `avatar_key` text/);
-  assert.match(migration, /WHERE `id` BETWEEN 1 AND 6[\s\S]*`avatar_key` IS NULL/);
+  assert.match(schema, /export const classroomAvatars = sqliteTable\(/);
+  assert.match(schema, /"classroom_avatars"/);
+  assert.match(schema, /imageData: blob\("image_data", \{ mode: "buffer" \}\)\.notNull\(\)/);
+  assert.match(schema, /classroom_avatars_mime_type_check/);
+  assert.match(schema, /classroom_avatars_byte_size_check/);
+  assert.match(schema, /avatarId: text\("avatar_id"\)\.references\(\(\) => classroomAvatars\.id/);
+  assert.match(schema, /uniqueIndex\("classes_avatar_id_idx"\)/);
+  assert.match(migration, /CREATE TABLE `classroom_avatars`/);
+  assert.match(migration, /`image_data` blob NOT NULL/);
   assert.match(
     migration,
-    /CREATE UNIQUE INDEX `classes_avatar_key_idx`[\s\S]*WHERE "classes"\."avatar_key" is not null/,
+    /ALTER TABLE `classes` ADD `avatar_id` text REFERENCES classroom_avatars\(id\) ON DELETE SET NULL/,
+  );
+  assert.doesNotMatch(
+    migration,
+    /UPDATE `classes`/,
+    "the migration cannot assign foreign keys before bootstrap seeds avatar rows",
+  );
+  assert.match(
+    migration,
+    /CREATE UNIQUE INDEX `classes_avatar_id_idx`[\s\S]*WHERE "classes"\."avatar_id" is not null/,
   );
 
+  const seedImages = [...seeds.matchAll(/base64: "([A-Za-z0-9+/=]+)"/g)]
+    .map((match) => Buffer.from(match[1], "base64"));
+  assert.equal(seedImages.length, 6, "all six original teacher avatars should seed D1");
+  for (const image of seedImages) {
+    assert.ok(image.byteLength > 1 && image.byteLength < 20_000);
+    assert.equal(image.subarray(0, 4).toString("ascii"), "RIFF");
+    assert.equal(image.subarray(8, 12).toString("ascii"), "WEBP");
+  }
+  for (let avatarNumber = 1; avatarNumber <= 6; avatarNumber += 1) {
+    await assert.rejects(
+      readFile(
+        new URL(`../public/teacher-avatar-${avatarNumber}.png`, import.meta.url),
+      ),
+      (error) => error?.code === "ENOENT",
+    );
+  }
+
+  assert.match(database, /CREATE TABLE IF NOT EXISTS classroom_avatars/);
+  assert.match(database, /DEFAULT_CLASSROOM_AVATARS\.map/);
+  assert.match(database, /INSERT OR IGNORE INTO classroom_avatars/);
   assert.match(database, /PRAGMA table_info\(classes\)/);
-  assert.match(database, /const needsAvatarColumn =/);
-  assert.match(database, /ALTER TABLE classes ADD COLUMN avatar_key TEXT/);
-  assert.match(database, /INITIAL_AVATAR_KEYS_BY_CLASS_ID/);
+  assert.match(database, /const needsAvatarIdColumn =/);
   assert.match(
     database,
-    /UPDATE classes SET avatar_key = \? WHERE id = \? AND avatar_key IS NULL/,
+    /ALTER TABLE classes ADD COLUMN avatar_id TEXT REFERENCES classroom_avatars\(id\)/,
   );
   assert.match(
     database,
-    /CREATE UNIQUE INDEX IF NOT EXISTS classes_avatar_key_idx[\s\S]*WHERE avatar_key IS NOT NULL/,
+    /INSERT OR IGNORE INTO classroom_avatars[\s\S]*SET avatar_id = CASE avatar_key/,
+  );
+  assert.match(
+    database,
+    /CREATE UNIQUE INDEX IF NOT EXISTS classes_avatar_id_idx[\s\S]*WHERE avatar_id IS NOT NULL/,
   );
 
-  assert.match(service, /avatar_key AS avatarKey/);
-  assert.match(service, /avatarKey: classroom\.avatarKey/);
-  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarKey", "lunchGroupId"\]\)/);
-  assert.match(service, /body\.avatarKey === null/);
-  assert.match(service, /classroomAvatarOption\(body\.avatarKey\.normalize/);
+  assert.match(service, /avatar_id AS avatarId/);
+  assert.match(service, /avatarId: classroom\.avatarId/);
+  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarId", "lunchGroupId"\]\)/);
+  assert.match(service, /normalizedAvatarId\(body\.avatarId\)/);
+  assert.match(service, /classroomAvatarExists\(avatarId\)/);
   assert.match(service, /Choose a picture from the avatar library/);
-  assert.match(service, /SELECT id FROM classes WHERE avatar_key = \? AND id != \?/);
+  assert.match(service, /SELECT id FROM classes WHERE avatar_id = \? AND id != \?/);
   assert.match(
     service,
-    /UPDATE classes SET avatar_key = NULL, updated_at = \? WHERE id IN \(\?, \?\)/,
+    /UPDATE classes SET avatar_id = NULL, updated_at = \? WHERE id IN \(\?, \?\)/,
   );
   assert.match(service, /await db\.batch\(statements\)/);
-  assert.match(service, /swappedWithId: avatarOwner \? Number\(avatarOwner\.id\) : null/);
-  assert.match(
-    service,
-    /updatedClassIds: avatarOwner[\s\S]*\[id, Number\(avatarOwner\.id\)\][\s\S]*\[id\]/,
-  );
 
-  for (const route of [classRoute, classIdRoute]) {
-    assert.match(route, /await requireTeacher\(request\)/);
-    assert.match(route, /normalizedClassUpdate\(body/);
-    assert.match(route, /updateClass\(id,/);
-  }
-  assert.match(types, /export type LunchClass = \{[\s\S]*avatarKey\?: string \| null/);
-  assert.match(types, /export type ActivityItem = \{[\s\S]*avatarKey\?: string \| null/);
+  assert.match(avatarStorage, /MAX_MULTIPART_BYTES/);
+  assert.match(avatarStorage, /request\.body\.getReader\(\)/);
+  assert.match(avatarStorage, /avatar\.size > CLASSROOM_AVATAR_MAX_BYTES/);
+  assert.match(avatarStorage, /String\.fromCharCode\(\.\.\.bytes\.subarray\(8, 12\)\) === "WEBP"/);
+  assert.match(avatarStorage, /\["VP8 ", "VP8L", "VP8X"\]\.includes\(imageChunk\)/);
+  assert.match(avatarStorage, /CLASSROOM_AVATAR_LIBRARY_LIMIT/);
+  assert.match(avatarStorage, /crypto\.randomUUID\(\)/);
+  assert.match(avatarStorage, /INSERT INTO classroom_avatars/);
+  assert.match(avatarStorage, /UPDATE classes SET avatar_id = \?, updated_at = \? WHERE id = \?/);
+  assert.match(avatarListRoute, /await requireTeacher\(request\)/);
+  assert.match(avatarImageRoute, /await requireAppAccess\(request\)/);
+  assert.match(avatarImageRoute, /private, no-cache/);
+  assert.match(avatarImageRoute, /request\.headers\.get\("if-none-match"\) === etag/);
+  assert.match(avatarUploadRoute, /await requireTeacher\(request\)/);
+  assert.match(avatarUploadRoute, /readClassroomAvatarUpload\(request\)/);
+  assert.match(avatarPreparation, /createImageBitmap\(file, \{ imageOrientation: "from-image" \}\)/);
+  assert.match(avatarPreparation, /Math\.min\(image\.width, image\.height\)/);
+  assert.match(avatarPreparation, /canvas\.toBlob\(resolve, CLASSROOM_AVATAR_MIME_TYPE, quality\)/);
+  assert.match(types, /export type LunchClass = \{[\s\S]*avatarId\?: string \| null/);
+  assert.match(types, /export type ActivityItem = \{[\s\S]*avatarId\?: string \| null/);
 });
 
 test("end lunch is protected, tie-aware, durable, and safe to retry", async () => {

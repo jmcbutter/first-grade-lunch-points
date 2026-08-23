@@ -20,7 +20,7 @@ export type LunchClass = {
   name: string;
   mascot: string;
   lunchGroupId: number;
-  avatarKey?: string | null;
+  avatarId?: string | null;
   color: string;
   shape?: string;
   today: number;
@@ -56,19 +56,19 @@ export type ActivityItem = {
   classId: number;
   className: string;
   mascot: string;
-  avatarKey?: string | null;
+  avatarId?: string | null;
   createdAt: string;
 };
 
 export type Timeframe = "today" | "week";
 
 const classroomFriends = [
-  { name: "Sunny Bunnies", mascot: "🐰", avatarKey: "teacher-1", color: "#f2a7ae", shape: "heart" },
-  { name: "Fantastic Foxes", mascot: "🦊", avatarKey: "teacher-2", color: "#d8b34e", shape: "star" },
-  { name: "Happy Frogs", mascot: "🐸", avatarKey: "teacher-3", color: "#c9cbd0", shape: "circle" },
-  { name: "Brave Bears", mascot: "🐻", avatarKey: "teacher-4", color: "#e58e99", shape: "diamond" },
-  { name: "Wise Owls", mascot: "🦉", avatarKey: "teacher-5", color: "#e5c96f", shape: "flower" },
-  { name: "Cool Cats", mascot: "🐱", avatarKey: "teacher-6", color: "#aeb1b8", shape: "cloud" },
+  { name: "Sunny Bunnies", mascot: "🐰", avatarId: "teacher-avatar-1", color: "#f2a7ae", shape: "heart" },
+  { name: "Fantastic Foxes", mascot: "🦊", avatarId: "teacher-avatar-2", color: "#d8b34e", shape: "star" },
+  { name: "Happy Frogs", mascot: "🐸", avatarId: "teacher-avatar-3", color: "#c9cbd0", shape: "circle" },
+  { name: "Brave Bears", mascot: "🐻", avatarId: "teacher-avatar-4", color: "#e58e99", shape: "diamond" },
+  { name: "Wise Owls", mascot: "🦉", avatarId: "teacher-avatar-5", color: "#e5c96f", shape: "flower" },
+  { name: "Cool Cats", mascot: "🐱", avatarId: "teacher-avatar-6", color: "#aeb1b8", shape: "cloud" },
 ] as const;
 
 export const fallbackClasses: LunchClass[] = classroomFriends.map((classroom, index) => ({

@@ -2234,6 +2234,7 @@ p {
   display: grid;
   width: max-content;
   max-width: calc(100vw - 48px);
+  max-height: min(340px, 60vh);
   grid-template-columns: repeat(4, 52px);
   gap: 7px;
   padding: 10px;
@@ -2241,9 +2242,12 @@ p {
   border-radius: 16px;
   background: var(--palette-white);
   box-shadow: 6px 7px 0 color-mix(in srgb, var(--palette-black) 28%, transparent);
+  overflow-y: auto;
 }
 
-.class-avatar-popover > button {
+.class-avatar-popover > button,
+.class-avatar-upload {
+  position: relative;
   display: grid;
   width: 52px;
   height: 52px;
@@ -2257,7 +2261,9 @@ p {
 }
 
 .class-avatar-popover > button:hover,
-.class-avatar-popover > button.is-selected {
+.class-avatar-popover > button.is-selected,
+.class-avatar-upload:hover,
+.class-avatar-upload:focus-within {
   border-color: var(--palette-black);
   background: var(--palette-gold-soft);
   box-shadow: 2px 2px 0 var(--palette-black);
@@ -2269,6 +2275,29 @@ p {
 .class-avatar-popover > button.is-used:not(.is-selected) {
   filter: grayscale(1);
   opacity: 0.4;
+}
+
+.class-avatar-upload {
+  color: var(--palette-black);
+  font: 950 1.65rem/1 var(--font-round);
+}
+
+.class-avatar-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.class-avatar-upload.is-uploading {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.class-avatar-upload.is-uploading input {
+  cursor: wait;
 }
 
 .class-avatar-picker__picture {
@@ -6838,6 +6867,7 @@ body {
 }
 
 .class-avatar-popover > button:focus-visible,
+.class-avatar-upload:focus-within,
 .beary-stage-card input:focus-visible {
   outline: 4px solid var(--focus);
   outline-offset: 3px;

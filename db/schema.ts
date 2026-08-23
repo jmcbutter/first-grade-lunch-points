@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  blob,
   check,
   index,
   integer,
@@ -7,6 +8,29 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+
+export const classroomAvatars = sqliteTable(
+  "classroom_avatars",
+  {
+    id: text("id").primaryKey(),
+    mimeType: text("mime_type").notNull(),
+    imageData: blob("image_data", { mode: "buffer" }).notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    check(
+      "classroom_avatars_mime_type_check",
+      sql`${table.mimeType} = 'image/webp'`,
+    ),
+    check(
+      "classroom_avatars_byte_size_check",
+      sql`${table.byteSize} BETWEEN 1 AND 262144`,
+    ),
+  ],
+);
 
 export const lunchGroups = sqliteTable(
   "lunch_groups",
@@ -47,7 +71,11 @@ export const classes = sqliteTable(
     lunchGroupId: integer("lunch_group_id")
       .notNull()
       .default(1),
-    avatarKey: text("avatar_key"),
+    avatarId: text("avatar_id").references(() => classroomAvatars.id, {
+      onDelete: "set null",
+    }),
+    // Retained for the staged migration from the original static avatar catalog.
+    legacyAvatarKey: text("avatar_key"),
     color: text("color").notNull(),
     shape: text("shape").notNull(),
     sortOrder: integer("sort_order").notNull(),
@@ -65,8 +93,11 @@ export const classes = sqliteTable(
       table.sortOrder,
     ),
     uniqueIndex("classes_avatar_key_idx")
-      .on(table.avatarKey)
-      .where(sql`${table.avatarKey} is not null`),
+      .on(table.legacyAvatarKey)
+      .where(sql`${table.legacyAvatarKey} is not null`),
+    uniqueIndex("classes_avatar_id_idx")
+      .on(table.avatarId)
+      .where(sql`${table.avatarId} is not null`),
   ],
 );
 

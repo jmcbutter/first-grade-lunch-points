@@ -297,7 +297,7 @@ test("shared UI artwork and controls use centered two-axis registration", async 
     /justify-content:\s*center/,
   ]);
   expectCenteredRule(".teacher-class-card__score", [/align-items:\s*center/]);
-  expectCenteredRule(".class-avatar-popover > button", [
+  expectCenteredRule(".class-avatar-popover > button,\n.class-avatar-upload", [
     /display:\s*grid/,
     /place-items:\s*center/,
   ]);
@@ -582,45 +582,33 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   );
 });
 
-test("persisted teacher-avatar choices render everywhere with an animal fallback", async () => {
-  const [catalog, avatar, board, teacher] = await Promise.all([
-    readFile(new URL("../app/classroom-avatars.ts", import.meta.url), "utf8"),
+test("persisted D1 teacher-avatar choices render everywhere with an animal fallback", async () => {
+  const [avatar, board, teacher] = await Promise.all([
     readFile(new URL("../app/ClassroomAvatar.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/LunchStarsBoard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(catalog, /export const CLASSROOM_AVATAR_OPTIONS = \[/);
   assert.match(avatar, /import Image from "next\/image"/);
-  for (let avatarNumber = 1; avatarNumber <= 6; avatarNumber += 1) {
-    assert.match(
-      catalog,
-      new RegExp(`key: "teacher-${avatarNumber}"[\\s\\S]*?src: "/teacher-avatar-${avatarNumber}\\.png"`),
-    );
-  }
-  assert.equal(
-    [...catalog.matchAll(/src:\s*"\/teacher-avatar-\d+\.png"/g)].length,
-    6,
-    "the initial portrait library should expose all six generated teachers",
-  );
-  assert.match(avatar, /classroomAvatarOption\(avatarKey\)/);
-  assert.match(avatar, /<Image[\s\S]*src=\{teacherAvatar\.src\}/);
+  assert.match(avatar, /classroomAvatarUrl\(avatarId\)/);
+  assert.match(avatar, /<Image[\s\S]*src=\{classroomAvatarUrl\(avatarId\)\}/);
+  assert.match(avatar, /width=\{256\}[\s\S]*height=\{256\}/);
   assert.match(avatar, /<span className="classroom-avatar__emoji">\{mascot\}<\/span>/);
 
-  const publicAvatarUses = [...board.matchAll(/<ClassroomAvatar\s+avatarKey=\{classroom\.avatarKey\}\s+mascot=\{classroom\.mascot\}\s*\/>/g)];
+  const publicAvatarUses = [...board.matchAll(/<ClassroomAvatar\s+avatarId=\{classroom\.avatarId\}\s+mascot=\{classroom\.mascot\}\s*\/>/g)];
   assert.equal(publicAvatarUses.length, 2, "the leaderboard and lunch finale should both render teacher avatars");
   assert.match(
     teacher,
-    /teacher-class-card__mascot[\s\S]*<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/,
+    /teacher-class-card__mascot[\s\S]*<ClassroomAvatar avatarId=\{classroom\.avatarId\} mascot=\{classroom\.mascot\} \/>/,
   );
   assert.match(teacher, /className="class-avatar-popover"/);
   assert.match(
     teacher,
-    /teacher-celebration__mascots[\s\S]*celebration\.map\(\(classroom\) =>[\s\S]*<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/,
+    /teacher-celebration__mascots[\s\S]*celebration\.map\(\(classroom\) =>[\s\S]*<ClassroomAvatar avatarId=\{classroom\.avatarId\} mascot=\{classroom\.mascot\} \/>/,
   );
 });
 
-test("teacher portal can rename classrooms and swap image-only avatar choices", async () => {
+test("teacher portal can rename classrooms, swap avatars, and upload small pictures", async () => {
   const [teacher, styles, liveBridge] = await Promise.all([
     readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
@@ -628,12 +616,12 @@ test("teacher portal can rename classrooms and swap image-only avatar choices", 
   ]);
 
   assert.match(teacher, /function ClassroomEditorRow\(/);
-  assert.match(teacher, /CLASSROOM_AVATAR_OPTIONS\.map\(\(option\) =>/);
+  assert.match(teacher, /avatarOptions\.map\(\(option\) =>/);
   assert.match(teacher, /className="class-avatar-popover"/);
   assert.match(teacher, /role="dialog"/);
   assert.match(teacher, /aria-haspopup="dialog"/);
-  assert.match(teacher, /<ClassroomAvatar avatarKey=\{null\} mascot=\{classroom\.mascot\} \/>/);
-  assert.match(teacher, /item\.avatarKey === option\.key/);
+  assert.match(teacher, /<ClassroomAvatar avatarId=\{null\} mascot=\{classroom\.mascot\} \/>/);
+  assert.match(teacher, /item\.avatarId === option\.id/);
   assert.match(teacher, /choosing it swaps their avatars/);
   assert.match(teacher, /owner \? " is-used" : ""/);
   assert.doesNotMatch(teacher, /disabled=\{Boolean\(owner\)\}/);
@@ -646,6 +634,11 @@ test("teacher portal can rename classrooms and swap image-only avatar choices", 
   assert.match(teacher, /result\.updatedClassIds \?\? \[classroom\.id\]/);
   assert.match(teacher, /announceLunchStarsChange\([\s\S]*"class-updated"/);
   assert.match(teacher, /Classroom pictures swapped\./);
+  assert.match(teacher, /prepareClassroomAvatar\(file\)/);
+  assert.match(teacher, /fetch\(`\/api\/classes\/\$\{classroom\.id\}\/avatar`/);
+  assert.match(teacher, /form\.set\("avatar", avatar, "classroom-avatar\.webp"\)/);
+  assert.match(teacher, /accept="image\/png,image\/jpeg,image\/webp"/);
+  assert.match(teacher, /Upload a new avatar for \$\{classroom\.name\}/);
   assert.match(teacher, /faded avatars are already in use and will swap places when chosen\./);
   assert.match(liveBridge, /"class-updated"/);
 
@@ -657,6 +650,7 @@ test("teacher portal can rename classrooms and swap image-only avatar choices", 
     styles,
     /\.class-avatar-popover\s*\{[^}]*grid-template-columns:\s*repeat\(4, 52px\)/,
   );
+  assert.match(styles, /\.class-avatar-upload input\s*\{[^}]*opacity:\s*0/);
   assert.match(styles, /\.class-avatar-popover > button\.is-used:not\(\.is-selected\)\s*\{[^}]*grayscale\(1\)[^}]*opacity:\s*0\.4/);
 });
 
@@ -742,7 +736,7 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
   assert.match(board, /function LunchEndCeremony\(/);
   assert.match(board, /Who Are Today&apos;s Lunch Stars\?/);
   assert.match(board, /ceremony\.winners\.map\(\(classroom, index\) =>/);
-  assert.match(board, /<ClassroomAvatar avatarKey=\{classroom\.avatarKey\} mascot=\{classroom\.mascot\} \/>/);
+  assert.match(board, /<ClassroomAvatar avatarId=\{classroom\.avatarId\} mascot=\{classroom\.mascot\} \/>/);
   assert.match(board, /Give Them a Round of A-PAWS/);
   assert.match(board, /aria-label="End Lunch celebration"/);
   assert.match(board, /className="lunch-end-ceremony__close"/);

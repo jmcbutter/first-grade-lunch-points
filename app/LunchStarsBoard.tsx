@@ -247,7 +247,7 @@ function VerticalLeaderboard({
             />
             <div className="leaderboard-lane__class">
               <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} data-star-target aria-hidden="true">
-                <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+                <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
               </div>
               <div className="leaderboard-lane__identity">
                 <h2 title={classroom.name}>{classroom.name}</h2>
@@ -300,7 +300,7 @@ function LunchEndCeremony({
                 key={classroom.id}
               >
                 <div className={`mascot-sticker shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-                  <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+                  <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
                 </div>
                 <h2>{classroom.name}</h2>
               </article>

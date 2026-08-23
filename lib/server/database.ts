@@ -1,5 +1,4 @@
 import { CLASSROOM_VISUAL_PRESETS } from "@/app/classroom-visuals";
-import { INITIAL_AVATAR_KEYS_BY_CLASS_ID } from "@/app/classroom-avatars";
 import {
   DEFAULT_LUNCH_GROUP_ID,
   LUNCH_GROUPS,
@@ -9,8 +8,13 @@ import {
   DEFAULT_BEARY_THRESHOLDS,
 } from "@/app/beary-thresholds";
 import { getD1 } from "@/db";
+import {
+  DEFAULT_CLASSROOM_AVATARS,
+  DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID,
+} from "./default-classroom-avatars";
 
 export type SqlValue = string | number | null;
+export type SqlBinding = SqlValue | ArrayBuffer | ArrayBufferView;
 
 interface QueryResult<Row = Record<string, SqlValue>> {
   results?: Row[];
@@ -21,7 +25,7 @@ interface QueryResult<Row = Record<string, SqlValue>> {
 }
 
 interface PreparedStatement {
-  bind(...values: SqlValue[]): PreparedStatement;
+  bind(...values: SqlBinding[]): PreparedStatement;
   all<Row = Record<string, SqlValue>>(): Promise<QueryResult<Row>>;
   run(): Promise<QueryResult>;
 }
@@ -45,11 +49,21 @@ const CREATE_STATEMENTS = [
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     CONSTRAINT lunch_group_state_singleton_check CHECK (id = 1)
   )`,
+  `CREATE TABLE IF NOT EXISTS classroom_avatars (
+    id TEXT PRIMARY KEY NOT NULL,
+    mime_type TEXT NOT NULL,
+    image_data BLOB NOT NULL,
+    byte_size INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CONSTRAINT classroom_avatars_mime_type_check CHECK (mime_type = 'image/webp'),
+    CONSTRAINT classroom_avatars_byte_size_check CHECK (byte_size BETWEEN 1 AND 262144)
+  )`,
   `CREATE TABLE IF NOT EXISTS classes (
     id INTEGER PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
     mascot TEXT NOT NULL,
     lunch_group_id INTEGER NOT NULL DEFAULT 1,
+    avatar_id TEXT REFERENCES classroom_avatars(id) ON DELETE SET NULL,
     avatar_key TEXT,
     color TEXT NOT NULL,
     shape TEXT NOT NULL,
@@ -147,42 +161,42 @@ export const SEED_CLASSES = [
     id: 1,
     name: "Sunny Bunnies",
     ...CLASSROOM_VISUAL_PRESETS[0],
-    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[1],
+    avatarId: DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID[1],
     sortOrder: 1,
   },
   {
     id: 2,
     name: "Fantastic Foxes",
     ...CLASSROOM_VISUAL_PRESETS[1],
-    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[2],
+    avatarId: DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID[2],
     sortOrder: 2,
   },
   {
     id: 3,
     name: "Happy Frogs",
     ...CLASSROOM_VISUAL_PRESETS[2],
-    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[3],
+    avatarId: DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID[3],
     sortOrder: 3,
   },
   {
     id: 4,
     name: "Brave Bears",
     ...CLASSROOM_VISUAL_PRESETS[3],
-    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[4],
+    avatarId: DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID[4],
     sortOrder: 4,
   },
   {
     id: 5,
     name: "Wise Owls",
     ...CLASSROOM_VISUAL_PRESETS[4],
-    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[5],
+    avatarId: DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID[5],
     sortOrder: 5,
   },
   {
     id: 6,
     name: "Cool Cats",
     ...CLASSROOM_VISUAL_PRESETS[5],
-    avatarKey: INITIAL_AVATAR_KEYS_BY_CLASS_ID[6],
+    avatarId: DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID[6],
     sortOrder: 6,
   },
 ] as const;
@@ -196,23 +210,41 @@ export function database() {
 function boundStatement(
   db: DatabaseBinding,
   sql: string,
-  bindings: SqlValue[],
+  bindings: SqlBinding[],
 ) {
   const statement = db.prepare(sql);
   return bindings.length > 0 ? statement.bind(...bindings) : statement;
 }
 
+function base64Bytes(value: string) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
 async function initialize(db: DatabaseBinding) {
   const existing = await db
     .prepare(
-      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('lunch_groups', 'lunch_group_state', 'classes', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts')",
+      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('lunch_groups', 'lunch_group_state', 'classroom_avatars', 'classes', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts')",
     )
     .all<{ count: number }>();
   const tableCount = Number(existing.results?.[0]?.count ?? 0);
 
-  if (tableCount < 10) {
+  if (tableCount < 11) {
     await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
   }
+
+  await db.batch(
+    DEFAULT_CLASSROOM_AVATARS.map((avatar) => {
+      const bytes = base64Bytes(avatar.base64);
+      return db
+        .prepare(
+          `INSERT OR IGNORE INTO classroom_avatars
+             (id, mime_type, image_data, byte_size)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .bind(avatar.id, avatar.mimeType, bytes, bytes.byteLength);
+    }),
+  );
 
   await db.batch(
     LUNCH_GROUPS.map((group, index) =>
@@ -320,17 +352,47 @@ async function initialize(db: DatabaseBinding) {
   const classColumns = await db
     .prepare("PRAGMA table_info(classes)")
     .all<{ name: string }>();
-  const needsAvatarColumn = !(classColumns.results ?? []).some(
+  const hasLegacyAvatarColumn = (classColumns.results ?? []).some(
     (column) => column.name === "avatar_key",
   );
+  const needsAvatarIdColumn = !(classColumns.results ?? []).some(
+    (column) => column.name === "avatar_id",
+  );
+  if (needsAvatarIdColumn) {
+    await db
+      .prepare(
+        "ALTER TABLE classes ADD COLUMN avatar_id TEXT REFERENCES classroom_avatars(id) ON DELETE SET NULL",
+      )
+      .run();
+  }
 
-  if (needsAvatarColumn) {
-    await db.prepare("ALTER TABLE classes ADD COLUMN avatar_key TEXT").run();
+  // The avatar rows must exist before assignments are migrated because avatar_id
+  // is a foreign key. Keep this idempotent for databases upgraded by Wrangler.
+  if (hasLegacyAvatarColumn) {
+    await db
+      .prepare(
+        `UPDATE classes
+         SET avatar_id = CASE avatar_key
+           WHEN 'teacher-1' THEN 'teacher-avatar-1'
+           WHEN 'teacher-2' THEN 'teacher-avatar-2'
+           WHEN 'teacher-3' THEN 'teacher-avatar-3'
+           WHEN 'teacher-4' THEN 'teacher-avatar-4'
+           WHEN 'teacher-5' THEN 'teacher-avatar-5'
+           WHEN 'teacher-6' THEN 'teacher-avatar-6'
+           ELSE NULL
+         END
+         WHERE avatar_id IS NULL
+           AND avatar_key IN ('teacher-1', 'teacher-2', 'teacher-3', 'teacher-4', 'teacher-5', 'teacher-6')`,
+      )
+      .run();
+  } else {
     await db.batch(
-      Object.entries(INITIAL_AVATAR_KEYS_BY_CLASS_ID).map(([id, avatarKey]) =>
+      Object.entries(DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID).map(([id, avatarId]) =>
         db
-          .prepare("UPDATE classes SET avatar_key = ? WHERE id = ? AND avatar_key IS NULL")
-          .bind(avatarKey, Number(id)),
+          .prepare(
+            "UPDATE classes SET avatar_id = ? WHERE id = ? AND avatar_id IS NULL",
+          )
+          .bind(avatarId, Number(id)),
       ),
     );
   }
@@ -349,7 +411,7 @@ async function initialize(db: DatabaseBinding) {
 
   await db
     .prepare(
-      "CREATE UNIQUE INDEX IF NOT EXISTS classes_avatar_key_idx ON classes (avatar_key) WHERE avatar_key IS NOT NULL",
+      "CREATE UNIQUE INDEX IF NOT EXISTS classes_avatar_id_idx ON classes (avatar_id) WHERE avatar_id IS NOT NULL",
     )
     .run();
   await db
@@ -402,13 +464,13 @@ async function initialize(db: DatabaseBinding) {
       SEED_CLASSES.map((item) =>
         db
           .prepare(
-            "INSERT OR IGNORE INTO classes (id, name, mascot, avatar_key, color, shape, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO classes (id, name, mascot, avatar_id, color, shape, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
           )
           .bind(
             item.id,
             item.name,
             item.mascot,
-            item.avatarKey,
+            item.avatarId,
             item.color,
             item.shape,
             item.sortOrder,
@@ -441,7 +503,7 @@ export async function ensureDatabase() {
 export async function queryAll<Row>(
   db: DatabaseBinding,
   sql: string,
-  bindings: SqlValue[] = [],
+  bindings: SqlBinding[] = [],
 ) {
   const result = await boundStatement(db, sql, bindings).all<Row>();
   return result.results ?? [];
@@ -450,7 +512,7 @@ export async function queryAll<Row>(
 export async function queryOne<Row>(
   db: DatabaseBinding,
   sql: string,
-  bindings: SqlValue[] = [],
+  bindings: SqlBinding[] = [],
 ) {
   const rows = await queryAll<Row>(db, sql, bindings);
   return rows[0] ?? null;
@@ -459,7 +521,7 @@ export async function queryOne<Row>(
 export function prepare(
   db: DatabaseBinding,
   sql: string,
-  bindings: SqlValue[] = [],
+  bindings: SqlBinding[] = [],
 ) {
   return boundStatement(db, sql, bindings);
 }

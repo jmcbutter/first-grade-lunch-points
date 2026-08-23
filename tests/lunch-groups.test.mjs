@@ -48,7 +48,7 @@ test("active-group APIs are protected and every score-changing workflow is group
   assert.match(route, /validLunchGroupId\(body\.activeLunchGroupId\)/);
   assert.match(route, /setActiveLunchGroup\(lunchGroupId\)/);
   assert.match(classRoute, /normalizedClassUpdate\(body\)/);
-  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarKey", "lunchGroupId"\]\)/);
+  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarId", "lunchGroupId"\]\)/);
   assert.match(service, /update\.lunchGroupId = validLunchGroupId\(body\.lunchGroupId\)/);
 
   const leaderboard = service.slice(

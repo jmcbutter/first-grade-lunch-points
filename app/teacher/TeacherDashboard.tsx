@@ -9,12 +9,15 @@ import {
 } from "../lunch-stars-types";
 import { announceLunchStarsChange } from "../lunch-stars-live";
 import {
+  type ClassroomAvatarOption,
+} from "../classroom-avatar";
+import {
   CLASSROOM_VISUAL_PRESETS,
   MAX_CLASSROOMS,
   classroomAccentColor,
 } from "../classroom-visuals";
-import { CLASSROOM_AVATAR_OPTIONS } from "../classroom-avatars";
 import { ClassroomAvatar } from "../ClassroomAvatar";
+import { prepareClassroomAvatar } from "../prepare-classroom-avatar";
 import {
   BEARY_THRESHOLD_KEYS,
   DEFAULT_BEARY_DAILY_DROP_LIMIT,
@@ -68,7 +71,7 @@ function TeacherClassCard({
       onClick={onToggle}
     >
       <span className={`teacher-class-card__mascot shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-        <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+        <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
       </span>
       <span className="teacher-class-card__name">{classroom.name}</span>
       <span className="teacher-class-card__score">
@@ -85,22 +88,26 @@ function TeacherClassCard({
 function ClassroomEditorRow({
   classroom,
   classes,
+  avatarOptions,
   onSaved,
   onSignedOut,
 }: {
   classroom: LunchClass;
   classes: LunchClass[];
+  avatarOptions: ClassroomAvatarOption[];
   onSaved: () => Promise<void>;
   onSignedOut: () => void;
 }) {
   const [name, setName] = useState(classroom.name);
-  const [avatarKey, setAvatarKey] = useState<string | null>(classroom.avatarKey ?? null);
+  const [avatarId, setAvatarId] = useState<string | null>(classroom.avatarId ?? null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
   const avatarButtonRef = useRef<HTMLButtonElement | null>(null);
+  const isBusy = isSaving || isUploading;
 
   const normalized = name.trim().replace(/\s+/g, " ");
   const hasNameChanges = Boolean(normalized) && normalized !== classroom.name;
@@ -130,7 +137,7 @@ function ClassroomEditorRow({
     };
   }, [isAvatarPickerOpen]);
 
-  async function saveChange(update: { name?: string; avatarKey?: string | null }) {
+  async function saveChange(update: { name?: string; avatarId?: string | null }) {
     if (isSaving) return false;
     setIsSaving(true);
     setStatus("");
@@ -183,13 +190,62 @@ function ClassroomEditorRow({
     if (saved) setName(normalized);
   }
 
-  async function chooseAvatar(nextAvatarKey: string | null) {
+  async function chooseAvatar(nextAvatarId: string | null) {
     setIsAvatarPickerOpen(false);
-    if (nextAvatarKey === avatarKey || isSaving) return;
-    const previousAvatarKey = avatarKey;
-    setAvatarKey(nextAvatarKey);
-    const saved = await saveChange({ avatarKey: nextAvatarKey });
-    if (!saved) setAvatarKey(previousAvatarKey);
+    if (nextAvatarId === avatarId || isBusy) return;
+    const previousAvatarId = avatarId;
+    setAvatarId(nextAvatarId);
+    const saved = await saveChange({ avatarId: nextAvatarId });
+    if (!saved) setAvatarId(previousAvatarId);
+  }
+
+  async function uploadAvatar(file: File | undefined) {
+    if (!file || isBusy) return;
+    setIsUploading(true);
+    setStatus("");
+    setError("");
+    try {
+      const avatar = await prepareClassroomAvatar(file);
+      const form = new FormData();
+      form.set("avatar", avatar, "classroom-avatar.webp");
+      const response = await fetch(`/api/classes/${classroom.id}/avatar`, {
+        method: "POST",
+        body: form,
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setError(await getErrorMessage(response, "Could not upload that avatar."));
+        return;
+      }
+      const result = (await response.json()) as {
+        avatar?: ClassroomAvatarOption;
+        updatedClassIds?: number[];
+      };
+      if (!result.avatar?.id) {
+        setError("The uploaded avatar could not be loaded.");
+        return;
+      }
+      setAvatarId(result.avatar.id);
+      setIsAvatarPickerOpen(false);
+      announceLunchStarsChange(
+        "class-updated",
+        result.updatedClassIds ?? [classroom.id],
+      );
+      await onSaved();
+      setStatus("Avatar uploaded.");
+      window.setTimeout(() => setStatus(""), 1800);
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "Could not upload that avatar.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
   }
 
   return (
@@ -208,12 +264,12 @@ function ClassroomEditorRow({
           aria-label={`Change avatar for ${classroom.name}`}
           aria-haspopup="dialog"
           aria-expanded={isAvatarPickerOpen}
-          disabled={isSaving}
+          disabled={isBusy}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => setIsAvatarPickerOpen((current) => !current)}
           ref={avatarButtonRef}
         >
-          <ClassroomAvatar avatarKey={avatarKey} mascot={classroom.mascot} />
+          <ClassroomAvatar avatarId={avatarId} mascot={classroom.mascot} />
         </button>
         {isAvatarPickerOpen ? (
           <div
@@ -222,37 +278,51 @@ function ClassroomEditorRow({
             aria-label={`Choose an avatar for ${classroom.name}`}
           >
             <button
-              className={avatarKey === null ? "is-selected" : ""}
+              className={avatarId === null ? "is-selected" : ""}
               type="button"
               aria-label="Use the animal friend"
-              aria-pressed={avatarKey === null}
+              aria-pressed={avatarId === null}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => void chooseAvatar(null)}
             >
               <span className="class-avatar-picker__picture" aria-hidden="true">
-                <ClassroomAvatar avatarKey={null} mascot={classroom.mascot} />
+                <ClassroomAvatar avatarId={null} mascot={classroom.mascot} />
               </span>
             </button>
-            {CLASSROOM_AVATAR_OPTIONS.map((option) => {
+            {avatarOptions.map((option) => {
               const owner = classes.find(
-                (item) => item.id !== classroom.id && item.avatarKey === option.key,
+                (item) => item.id !== classroom.id && item.avatarId === option.id,
               );
               return (
                 <button
-                  className={`${avatarKey === option.key ? "is-selected" : ""}${owner ? " is-used" : ""}`}
+                  className={`${avatarId === option.id ? "is-selected" : ""}${owner ? " is-used" : ""}`}
                   type="button"
-                  aria-label={`${option.label}${owner ? `, currently used by ${owner.name}; choosing it swaps their avatars` : ""}`}
-                  aria-pressed={avatarKey === option.key}
+                  aria-label={`Classroom avatar${owner ? `, currently used by ${owner.name}; choosing it swaps their avatars` : ""}`}
+                  aria-pressed={avatarId === option.id}
                   onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => void chooseAvatar(option.key)}
-                  key={option.key}
+                  onClick={() => void chooseAvatar(option.id)}
+                  key={option.id}
                 >
                   <span className="class-avatar-picker__picture" aria-hidden="true">
-                    <ClassroomAvatar avatarKey={option.key} mascot={classroom.mascot} />
+                    <ClassroomAvatar avatarId={option.id} mascot={classroom.mascot} />
                   </span>
                 </button>
               );
             })}
+            <label className={`class-avatar-upload${isUploading ? " is-uploading" : ""}`}>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={isBusy}
+                aria-label={`Upload a new avatar for ${classroom.name}`}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  void uploadAvatar(file);
+                }}
+              />
+              <span aria-hidden="true">{isUploading ? "…" : "+"}</span>
+            </label>
           </div>
         ) : null}
       </div>
@@ -262,7 +332,7 @@ function ClassroomEditorRow({
           id={`class-name-${classroom.id}`}
           value={name}
           maxLength={40}
-          disabled={isSaving}
+          disabled={isBusy}
           aria-invalid={Boolean(error)}
           onChange={(event) => {
             setName(event.target.value);
@@ -272,7 +342,9 @@ function ClassroomEditorRow({
           onBlur={() => void saveName()}
         />
       </label>
-      <span className="sr-only" role="status">{isSaving ? "Saving classroom." : status}</span>
+      <span className="sr-only" role="status">
+        {isUploading ? "Preparing and uploading avatar." : isSaving ? "Saving classroom." : status}
+      </span>
       {error ? <p className="classroom-editor__error" role="alert">{error}</p> : null}
     </form>
   );
@@ -623,6 +695,7 @@ function BearyStageSettings({
 function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [classes, setClasses] = useState<LunchClass[]>([]);
   const [allClasses, setAllClasses] = useState<LunchClass[]>([]);
+  const [avatarOptions, setAvatarOptions] = useState<ClassroomAvatarOption[]>([]);
   const [lunchGroups, setLunchGroups] = useState<LunchGroup[]>(
     LUNCH_GROUPS.map((group) => ({ ...group })),
   );
@@ -678,8 +751,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
         lunchGroups?: LunchGroup[];
         classes?: Array<Pick<
           LunchClass,
-          "id" | "name" | "mascot" | "lunchGroupId" | "avatarKey" | "color" | "shape"
+          "id" | "name" | "mascot" | "lunchGroupId" | "avatarId" | "color" | "shape"
         >>;
+        avatarOptions?: ClassroomAvatarOption[];
       };
       const activeClasses = leaderboard.classes ?? [];
       const activeClassesById = new Map(
@@ -697,6 +771,11 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       );
       setClasses(activeClasses);
       setAllClasses(everyClass);
+      setAvatarOptions(
+        Array.isArray(lunchGroupSetup.avatarOptions)
+          ? lunchGroupSetup.avatarOptions
+          : [],
+      );
       setLunchGroups(
         Array.isArray(lunchGroupSetup.lunchGroups)
           ? lunchGroupSetup.lunchGroups
@@ -1078,7 +1157,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                   selected={selectedIds.has(classroom.id)}
                   justAwarded={celebration.some((item) => item.id === classroom.id)}
                   onToggle={() => toggleClass(classroom.id)}
-                  key={`${classroom.id}-${classroom.name}-${classroom.avatarKey ?? "animal"}`}
+                  key={`${classroom.id}-${classroom.name}-${classroom.avatarId ?? "animal"}`}
                 />
               ))}
               {classes.length === 0 ? (
@@ -1109,7 +1188,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                       key={classroom.id}
                     >
                       <span className={`shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
-                        <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+                        <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
                       </span>
                     </span>
                   ))}
@@ -1167,9 +1246,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 <ClassroomEditorRow
                   classroom={classroom}
                   classes={allClasses}
+                  avatarOptions={avatarOptions}
                   onSaved={loadDashboard}
                   onSignedOut={onSignedOut}
-                  key={classroom.id}
+                  key={`${classroom.id}-${classroom.avatarId ?? "animal"}`}
                 />
               ))}
             </div>
@@ -1331,7 +1411,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                   style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
                   key={classroom.id}
                 >
-                  <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
+                  <ClassroomAvatar avatarId={classroom.avatarId} mascot={classroom.mascot} />
                 </span>
               ))}
             </div>
