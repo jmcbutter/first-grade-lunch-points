@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   fallbackClasses,
@@ -815,10 +814,10 @@ export function LunchStarsBoard() {
             <span aria-hidden="true">{motionEnabled ? "✨" : "○"}</span>
             {motionEnabled ? "Celebrations on" : "Celebrations off"}
           </button>
-          <Link className="teacher-link" href="/teacher">
+          <a className="teacher-link" href="/teacher">
             <span aria-hidden="true">🔑</span>
             Teacher
-          </Link>
+          </a>
           <button
             className="quiet-button board-lock-button"
             type="button"

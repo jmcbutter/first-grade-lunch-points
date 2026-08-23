@@ -804,6 +804,16 @@ test("teacher page uses the same app-wide password gate", async () => {
   assert.doesNotMatch(html, /teacher-dashboard|APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|LD2026/i);
 });
 
+test("projector Teacher control uses a full document navigation", async () => {
+  const board = await readFile(
+    new URL("../app/LunchStarsBoard.tsx", import.meta.url),
+    "utf8",
+  );
+
+  assert.doesNotMatch(board, /import Link from "next\/link"/);
+  assert.match(board, /<a className="teacher-link" href="\/teacher">[\s\S]*Teacher[\s\S]*<\/a>/);
+});
+
 test("deployment config and migrations keep data durable and protected", async () => {
   const [wrangler, migration, authMigration, activityRoute, authSource, undoSource] = await Promise.all([
     readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
