@@ -5,7 +5,7 @@ import { ApiError } from "./api";
 import { ensureDatabase, prepare, queryOne } from "./database";
 
 const SESSION_LIFETIME_SECONDS = 12 * 60 * 60;
-const LOCAL_DEMO_PASSWORD = "1234";
+const LOCAL_DEMO_PASSWORD = "LD2026";
 const LOCAL_DEMO_SECRET =
   "lunch-stars-local-demo-session-secret-not-for-production";
 const LOGIN_WINDOW_SECONDS = 15 * 60;

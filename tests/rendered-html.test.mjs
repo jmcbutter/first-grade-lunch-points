@@ -43,7 +43,7 @@ test("server-renders the app-wide Lunch Stars password gate", async () => {
   assert.match(html, /Show password/i);
   assert.match(html, /beary-baby-closed\.png/i);
   assert.doesNotMatch(html, /projector-stage|teacher-dashboard|Sunny Bunnies/i);
-  assert.doesNotMatch(html, /APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|1234/i);
+  assert.doesNotMatch(html, /APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|LD2026/i);
 });
 
 test("live awards drop every exact star straight down into a bottom-stacked tower", async () => {
@@ -807,7 +807,7 @@ test("teacher page uses the same app-wide password gate", async () => {
   assert.match(html, /<title>Teacher corner · Lunch Stars<\/title>/i);
   assert.match(html, /Lunch Stars is ready!/i);
   assert.match(html, /School password/i);
-  assert.doesNotMatch(html, /teacher-dashboard|APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|1234/i);
+  assert.doesNotMatch(html, /teacher-dashboard|APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|LD2026/i);
 });
 
 test("deployment config and migrations keep data durable and protected", async () => {

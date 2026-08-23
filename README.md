@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The local-only demonstration password is `1234`. That fallback is disabled automatically anywhere other than localhost.
+Open `http://localhost:3000`. The local-only demonstration password is `LD2026`. That fallback is disabled automatically anywhere other than localhost.
 
 Run the complete verification suite with:
 
