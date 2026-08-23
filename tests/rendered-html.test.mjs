@@ -29,46 +29,21 @@ function cssDeclarationBlocks(styles, selector) {
     .map((match) => match[1]);
 }
 
-test("server-renders the projector-first vertical Lunch Stars leaderboard", async () => {
+test("server-renders the app-wide Lunch Stars password gate", async () => {
   const response = await render("/");
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
   assert.match(html, /<title>Lunch Stars<\/title>/i);
-  assert.match(html, /No student names or information are collected/i);
-  assert.match(html, /Feed Beary!/i);
-  assert.match(html, /Watch Beary grow/i);
-  assert.match(html, /projector-stage/i);
-  assert.match(html, /projector-stage__main/i);
-  assert.match(html, /scoreboard-toolbar/i);
-  assert.match(html, /scoreboard-date/i);
-  assert.match(html, /This week/i);
-  assert.doesNotMatch(html, /This month/i);
-  assert.match(html, /school-summary/i);
-  assert.match(html, /school-summary__title/i);
-  assert.match(html, /vertical-leaderboard/i);
-  assert.match(html, /leaderboard-lane/i);
-  assert.match(html, /star-tower/i);
-  assert.match(html, /group-star-bearcat/i);
+  assert.match(html, /class="app-gate"/i);
+  assert.match(html, /Lunch Stars is ready!/i);
+  assert.match(html, /School password/i);
+  assert.match(html, /id="app-password"[^>]*type="password"/i);
+  assert.match(html, /Show password/i);
   assert.match(html, /beary-baby-closed\.png/i);
-  assert.match(html, /beary-baby-open\.png/i);
-  assert.match(html, /data-beary-stage="baby"/i);
-  assert.match(html, /Baby Beary has eaten 0 stars today/i);
-  assert.match(html, /school-summary__total[\s\S]*?<strong>0<\/strong>[\s\S]*?stars today/i);
-  assert.match(html, /role="progressbar"/i);
-  assert.match(html, /0 of 10 stars toward Toddler Beary/i);
-  assert.match(html, /Sunny Bunnies/i);
-  assert.match(html, /Teacher/i);
-  assert.doesNotMatch(
-    html,
-    /Find your classroom|Watch each new star fall|Calm voice|Clean table|Helping hands|We cheer for every classroom|Kind choices shine/i,
-  );
-  assert.doesNotMatch(
-    html,
-    /celebration-banner|kid-award-scene|star-trail|star-track|star-tower__line|star-tower__floor|group-star-bucket/i,
-  );
-  assert.doesNotMatch(html, /codex-preview|react-loading-skeleton|Building your site/i);
+  assert.doesNotMatch(html, /projector-stage|teacher-dashboard|Sunny Bunnies/i);
+  assert.doesNotMatch(html, /APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|1234/i);
 });
 
 test("live awards drop every exact star straight down into a bottom-stacked tower", async () => {
@@ -825,13 +800,14 @@ test("teacher classroom setup adds a compact editable row in the selected group"
   assert.doesNotMatch(teacher, /Just happened|className="activity-panel"|fetch\("\/api\/activity"/);
 });
 
-test("teacher page has a protected client gate", async () => {
+test("teacher page uses the same app-wide password gate", async () => {
   const response = await render("/teacher");
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /<title>Teacher corner · Lunch Stars<\/title>/i);
-  assert.match(html, /Opening the teacher corner/i);
-  assert.doesNotMatch(html, /TEACHER_PIN|SESSION_SECRET|1234/);
+  assert.match(html, /Lunch Stars is ready!/i);
+  assert.match(html, /School password/i);
+  assert.doesNotMatch(html, /teacher-dashboard|APP_PASSWORD|TEACHER_PIN|SESSION_SECRET|1234/i);
 });
 
 test("deployment config and migrations keep data durable and protected", async () => {

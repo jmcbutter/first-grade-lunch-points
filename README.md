@@ -5,7 +5,7 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 ## What is included
 
 - Six starter classroom mascots, with room for up to twelve classrooms
-- Teacher PIN with a signed, secure session cookie
+- One shared app password protecting the kid board, teacher tools, and data APIs with a signed session cookie
 - Multi-class star awards and one-tap batch undo
 - Event history stored in Cloudflare D1
 - Chicago-time daily and weekly leaderboard totals
@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The local-only demonstration PIN is `1234`. That fallback is disabled automatically anywhere other than localhost.
+Open `http://localhost:3000`. The local-only demonstration password is `1234`. That fallback is disabled automatically anywhere other than localhost.
 
 Run the complete verification suite with:
 
@@ -83,12 +83,14 @@ The app is prepared for Cloudflare Workers and D1. A `workers.dev` address, Work
    npx wrangler d1 migrations apply DB --remote
    ```
 
-5. Add the teacher PIN and a private signing secret. Choose a 6–12 digit PIN and a random secret at least 32 characters long; the prompts keep both values out of the project files. Login attempts are automatically throttled after five misses.
+5. Add the shared app password and a private signing secret. Choose a password between 4 and 128 characters and a random secret at least 32 characters long; the prompts keep both values out of the project files. Login attempts are automatically throttled after five misses.
 
    ```text
-   npx wrangler secret put TEACHER_PIN
+   npx wrangler secret put APP_PASSWORD
    npx wrangler secret put SESSION_SECRET
    ```
+
+   Existing deployments may keep using `TEACHER_PIN`; `APP_PASSWORD` takes precedence when both are set.
 
 6. Publish:
 
@@ -98,7 +100,7 @@ The app is prepared for Cloudflare Workers and D1. A `workers.dev` address, Work
 
 Cloudflare returns a free `https://lunch-stars.<your-subdomain>.workers.dev` address. A custom domain is optional and is the only part that may cost money if the school does not already own one.
 
-For an extra layer of staff protection, Cloudflare Access can cover `/teacher`, `/api/auth`, `/api/points`, `/api/classes`, `/api/lunch-groups`, and `/api/activity`. Keep `/` and `/api/leaderboard` public if children need to view the board directly.
+For an optional second layer of protection, Cloudflare Access can cover the entire deployment. Lunch Stars itself already requires the shared password before showing either the kid board or teacher tools.
 
 ## Privacy and child safety
 
@@ -108,7 +110,7 @@ This project intentionally does not use ChatGPT Sites for publication because th
 
 ## Project map
 
-- `app/page.tsx` — public kid board
+- `app/page.tsx` — password-gated kid board
 - `app/teacher/` — teacher scoring and classroom setup
 - `app/api/` — leaderboard, login, scoring, undo, activity, and classroom endpoints
 - `db/schema.ts` — durable event-based score model

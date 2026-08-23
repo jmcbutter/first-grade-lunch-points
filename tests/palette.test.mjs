@@ -184,9 +184,9 @@ test("projector and teacher views share the final palette surface and button ove
   assert.match(projectorControls, /box-shadow:\s*0 4px 0 var\(--palette-gold\)/);
   assert.match(projectorControls, /color:\s*var\(--palette-white\)/);
 
-  const teacherBackground = cssRule(palette, ".teacher-gate,");
-  assert.match(teacherBackground, /var\(--palette-white\)/);
-  assert.match(teacherBackground, /var\(--palette-silver-soft\)/);
+  const appBackground = cssRule(palette, ".app-gate,");
+  assert.match(appBackground, /var\(--palette-white\)/);
+  assert.match(appBackground, /var\(--palette-silver-soft\)/);
 
   const teacherSurfaces = cssRule(palette, ".login-card,");
   for (const selector of [
@@ -266,7 +266,7 @@ test("browser chrome and celebration effects stay inside the palette", async () 
   const paletteStart = styles.indexOf("/* Mena palette:");
   const palette = styles.slice(paletteStart);
   const effectsStart = palette.indexOf(".star-tower__confetti i:nth-child(1),");
-  const effectsEnd = palette.indexOf(".teacher-gate", effectsStart);
+  const effectsEnd = palette.indexOf(".app-gate", effectsStart);
   assert.ok(effectsStart >= 0 && effectsEnd > effectsStart, "palette effect overrides should be grouped");
   const effects = palette.slice(effectsStart, effectsEnd);
 

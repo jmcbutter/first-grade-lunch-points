@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
 
+import { APP_SESSION_COOKIE_NAME } from "../auth-constants";
 import { ApiError } from "./api";
 import { ensureDatabase, prepare, queryOne } from "./database";
 
-const COOKIE_NAME = "lunch_stars_session";
 const SESSION_LIFETIME_SECONDS = 12 * 60 * 60;
-const LOCAL_DEMO_PIN = "1234";
+const LOCAL_DEMO_PASSWORD = "1234";
 const LOCAL_DEMO_SECRET =
   "lunch-stars-local-demo-session-secret-not-for-production";
 const LOGIN_WINDOW_SECONDS = 15 * 60;
@@ -19,7 +19,7 @@ interface SessionPayload {
 }
 
 interface AuthConfiguration {
-  pin: string;
+  password: string;
   secret: string;
 }
 
@@ -48,17 +48,23 @@ function isLoopbackRequest(request: Request) {
 
 function authConfiguration(request: Request): AuthConfiguration {
   const allowDemoDefaults = isLoopbackRequest(request);
-  const pin = runtimeValue("TEACHER_PIN") ??
-    (allowDemoDefaults ? LOCAL_DEMO_PIN : undefined);
+  const password = runtimeValue("APP_PASSWORD")
+    ?? runtimeValue("TEACHER_PIN")
+    ?? (allowDemoDefaults ? LOCAL_DEMO_PASSWORD : undefined);
   const secret = runtimeValue("SESSION_SECRET") ??
     (allowDemoDefaults ? LOCAL_DEMO_SECRET : undefined);
 
-  const validPin = allowDemoDefaults ? /^\d{4,12}$/.test(pin ?? "") : /^\d{6,12}$/.test(pin ?? "");
-  if (!pin || !validPin || !secret || secret.length < 32) {
-    throw new ApiError(503, "Teacher login is not configured.");
+  if (
+    !password
+    || password.length < 4
+    || password.length > 128
+    || !secret
+    || secret.length < 32
+  ) {
+    throw new ApiError(503, "Lunch Stars password login is not configured.");
   }
 
-  return { pin, secret };
+  return { password, secret };
 }
 
 function encodeBase64Url(bytes: Uint8Array) {
@@ -216,12 +222,12 @@ export function requireSameOrigin(request: Request) {
   }
 }
 
-export async function pinMatches(request: Request, candidate: string) {
-  const { pin } = authConfiguration(request);
+export async function passwordMatches(request: Request, candidate: string) {
+  const { password } = authConfiguration(request);
   const encoder = new TextEncoder();
   const [candidateHash, expectedHash] = await Promise.all([
     crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
-    crypto.subtle.digest("SHA-256", encoder.encode(pin)),
+    crypto.subtle.digest("SHA-256", encoder.encode(password)),
   ]);
 
   const left = new Uint8Array(candidateHash);
@@ -247,17 +253,17 @@ export async function createSessionCookie(request: Request) {
   const signature = await sign(encodedPayload, secret);
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
 
-  return `${COOKIE_NAME}=${encodedPayload}.${signature}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_LIFETIME_SECONDS}${secure}`;
+  return `${APP_SESSION_COOKIE_NAME}=${encodedPayload}.${signature}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_LIFETIME_SECONDS}${secure}`;
 }
 
 export function clearSessionCookie(request: Request) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`;
+  return `${APP_SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`;
 }
 
-export async function isTeacherAuthenticated(request: Request) {
+export async function isAppAuthenticated(request: Request) {
   const { secret } = authConfiguration(request);
-  const session = cookieValue(request, COOKIE_NAME);
+  const session = cookieValue(request, APP_SESSION_COOKIE_NAME);
   if (!session) return false;
 
   const pieces = session.split(".");
@@ -282,9 +288,13 @@ export async function isTeacherAuthenticated(request: Request) {
   }
 }
 
-export async function requireTeacher(request: Request) {
+export async function requireAppAccess(request: Request) {
   requireSameOrigin(request);
-  if (!(await isTeacherAuthenticated(request))) {
-    throw new ApiError(401, "Teacher login required.");
+  if (!(await isAppAuthenticated(request))) {
+    throw new ApiError(401, "Lunch Stars password required.");
   }
+}
+
+export async function requireTeacher(request: Request) {
+  await requireAppAccess(request);
 }

@@ -45,6 +45,7 @@ import {
   isLunchGroupId,
   LUNCH_GROUPS,
 } from "./lunch-groups";
+import { announceAppAuthChange, lockLunchStars } from "./app-auth";
 
 const timeframeOptions: Array<{
   id: Timeframe;
@@ -441,6 +442,10 @@ export function LunchStarsBoard() {
         headers: { accept: "application/json" },
         cache: "no-store",
       });
+      if (response.status === 401) {
+        announceAppAuthChange();
+        return;
+      }
       if (!response.ok) throw new Error("Leaderboard is unavailable");
       const nextPayload = parseLeaderboard(await response.json());
       if (!nextPayload) throw new Error("Leaderboard response was incomplete");
@@ -814,6 +819,14 @@ export function LunchStarsBoard() {
             <span aria-hidden="true">🔑</span>
             Teacher
           </Link>
+          <button
+            className="quiet-button board-lock-button"
+            type="button"
+            onClick={() => void lockLunchStars()}
+          >
+            <span aria-hidden="true">🔒</span>
+            Lock
+          </button>
         </div>
       </header>
 

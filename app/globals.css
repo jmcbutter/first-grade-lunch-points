@@ -1515,8 +1515,8 @@ p {
   animation: celebrationVeil 3.3s ease both;
 }
 
-/* Teacher corner */
-.teacher-gate,
+/* Password gate and teacher corner */
+.app-gate,
 .teacher-dashboard {
   min-height: 100vh;
   background:
@@ -1525,22 +1525,35 @@ p {
     var(--cream);
 }
 
-.teacher-gate {
+.app-gate {
+  position: relative;
   display: grid;
+  min-height: 100dvh;
   place-items: center;
-  padding: 80px 20px 40px;
+  overflow: hidden;
+  padding: 34px 20px;
 }
 
-.back-link {
+.app-gate__sparkles {
   position: absolute;
-  top: 28px;
-  left: max(22px, calc(50% - 570px));
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-weight: 900;
+  inset: 0;
+  pointer-events: none;
+}
+
+.app-gate__sparkles span {
+  position: absolute;
+  color: var(--palette-gold);
+  font-size: clamp(1.8rem, 5vw, 3.6rem);
+  filter: drop-shadow(2px 3px 0 color-mix(in srgb, var(--palette-black) 20%, transparent));
+}
+
+.app-gate__sparkles span:nth-child(1) { top: 12%; left: 12%; transform: rotate(-12deg); }
+.app-gate__sparkles span:nth-child(2) { top: 18%; right: 14%; color: var(--palette-red); transform: rotate(9deg); }
+.app-gate__sparkles span:nth-child(3) { right: 9%; bottom: 14%; transform: rotate(15deg); }
+.app-gate__sparkles span:nth-child(4) { bottom: 12%; left: 10%; color: var(--palette-silver); transform: rotate(-8deg); }
+
+.app-gate .login-card {
+  z-index: 1;
 }
 
 .login-card {
@@ -1554,28 +1567,43 @@ p {
   box-shadow: 9px 10px 0 var(--navy);
 }
 
-.login-card__art {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 22px;
-}
-
-.login-card__art span {
+.login-card__beary {
+  position: relative;
   display: grid;
-  width: 54px;
-  height: 54px;
+  width: 126px;
+  height: 126px;
   place-items: center;
-  border: 2px solid var(--navy);
-  border-radius: 18px;
-  background: #fff1aa;
-  box-shadow: 3px 3px 0 var(--navy);
-  font-size: 1.7rem;
-  transform: rotate(-4deg);
+  margin: -12px auto 12px;
+  border: 3px solid var(--palette-black);
+  border-radius: 50%;
+  background: var(--palette-gold-soft);
+  box-shadow: 5px 6px 0 var(--palette-black);
 }
 
-.login-card__art span:last-child {
-  background: #f6aa9e;
-  transform: rotate(4deg);
+.login-card__beary img {
+  width: 102px;
+  height: 112px;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.login-card__beary > span {
+  position: absolute;
+  z-index: 2;
+  color: var(--palette-gold-deep);
+  font-size: 1.35rem;
+}
+
+.login-card__beary > span:first-child {
+  top: 7px;
+  left: -13px;
+  transform: rotate(-14deg);
+}
+
+.login-card__beary > span:last-child {
+  top: 24px;
+  right: -15px;
+  transform: rotate(12deg);
 }
 
 .login-card h1 {
@@ -1584,6 +1612,15 @@ p {
   font-size: clamp(2rem, 7vw, 3rem);
   line-height: 1;
   letter-spacing: -0.05em;
+}
+
+.login-card--waking {
+  text-align: center;
+}
+
+.login-card--waking h1 {
+  margin-bottom: 0;
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
 }
 
 .login-card > p:not(.eyebrow, .privacy-note) {
@@ -1603,18 +1640,38 @@ p {
 .login-card input {
   width: 100%;
   height: 62px;
-  padding: 8px 18px;
+  padding: 8px 62px 8px 18px;
   border: 3px solid #cfc8ba;
   border-radius: 17px;
   background: white;
   color: var(--ink);
   font-family: var(--font-round);
-  font-size: 1.6rem;
-  letter-spacing: 0.24em;
+  font-size: 1rem;
+  letter-spacing: normal;
 }
 
 .login-card input:focus {
   border-color: var(--navy);
+}
+
+.login-card__password {
+  position: relative;
+}
+
+.login-card__password > button {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--palette-silver-soft);
+  cursor: pointer;
+  transform: translateY(-50%);
 }
 
 .primary-button,
@@ -2841,15 +2898,6 @@ p {
   text-align: center;
 }
 
-.teacher-loading--card {
-  min-width: min(420px, 90vw);
-  min-height: 170px;
-  padding: 30px;
-  border-style: solid;
-  background: var(--paper);
-  box-shadow: var(--shadow);
-}
-
 .teacher-celebration__scene {
   position: relative;
   display: grid;
@@ -3376,6 +3424,12 @@ p {
   .teacher-link {
     min-height: 42px;
     padding: 7px 12px;
+  }
+
+  .board-lock-button {
+    display: inline-flex;
+    min-height: 42px;
+    padding: 7px 11px;
   }
 
   .celebration-banner {
@@ -6659,7 +6713,7 @@ body {
 .group-star-bearcat__sparkles i:nth-child(3) { color: var(--palette-silver); }
 .group-star-bearcat__sparkles i:nth-child(6) { color: var(--palette-white); }
 
-.teacher-gate,
+.app-gate,
 .teacher-dashboard {
   background:
     radial-gradient(circle at 85% 13%, color-mix(in srgb, var(--palette-red) 18%, transparent) 0 150px, transparent 151px),
@@ -6687,13 +6741,8 @@ body {
   background-color: color-mix(in srgb, var(--palette-white) 80%, var(--palette-silver-soft));
 }
 
-.login-card__art span,
 .teacher-celebration__line > div span {
   background: var(--palette-gold-soft);
-}
-
-.login-card__art span:last-child {
-  background: var(--palette-red-soft);
 }
 
 .login-card input,

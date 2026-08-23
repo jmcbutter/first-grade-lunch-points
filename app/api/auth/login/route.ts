@@ -3,7 +3,7 @@ import {
   checkLoginThrottle,
   clearLoginFailures,
   createSessionCookie,
-  pinMatches,
+  passwordMatches,
   recordLoginFailure,
   requireSameOrigin,
 } from "@/lib/server/auth";
@@ -12,16 +12,16 @@ export async function POST(request: Request) {
   try {
     requireSameOrigin(request);
     const body = await readJsonObject(request);
-    const pin = body.pin;
+    const password = body.password ?? body.pin;
     const attemptKey = await checkLoginThrottle(request);
 
-    if (typeof pin !== "string" || !/^\d{4,12}$/u.test(pin)) {
+    if (typeof password !== "string" || password.length < 1 || password.length > 128) {
       await recordLoginFailure(attemptKey);
-      throw new ApiError(401, "That PIN is not correct.");
+      throw new ApiError(401, "That password is not correct.");
     }
-    if (!(await pinMatches(request, pin))) {
+    if (!(await passwordMatches(request, password))) {
       await recordLoginFailure(attemptKey);
-      throw new ApiError(401, "That PIN is not correct.");
+      throw new ApiError(401, "That password is not correct.");
     }
     await clearLoginFailures(attemptKey);
 
@@ -33,6 +33,6 @@ export async function POST(request: Request) {
       },
     );
   } catch (error) {
-    return routeError(error, "teacher login");
+    return routeError(error, "app login");
   }
 }

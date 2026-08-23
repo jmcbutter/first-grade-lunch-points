@@ -36,8 +36,7 @@ import {
   LUNCH_GROUPS,
   type LunchGroup,
 } from "../lunch-groups";
-
-type AuthState = "checking" | "signed-out" | "signed-in";
+import { announceAppAuthChange, lockLunchStars } from "../app-auth";
 
 async function getErrorMessage(response: Response, fallback: string) {
   try {
@@ -46,67 +45,6 @@ async function getErrorMessage(response: Response, fallback: string) {
   } catch {
     return fallback;
   }
-}
-
-function LoginCard({ onSignedIn }: { onSignedIn: () => void }) {
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setIsSubmitting(true);
-    try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ pin }),
-      });
-      if (!response.ok) {
-        setError(await getErrorMessage(response, "That PIN did not match."));
-        return;
-      }
-      setPin("");
-      onSignedIn();
-    } catch {
-      setError("The teacher corner could not connect. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  return (
-    <section className="login-card" aria-labelledby="login-title">
-      <div className="login-card__art" aria-hidden="true">
-        <span>⭐</span>
-        <span>🍎</span>
-      </div>
-      <p className="eyebrow">Adults only</p>
-      <h1 id="login-title">Welcome, lunch helper!</h1>
-      <p>Enter the teacher PIN to give or undo stars.</p>
-      <form onSubmit={submit}>
-        <label htmlFor="teacher-pin">Teacher PIN</label>
-        <input
-          id="teacher-pin"
-          type="password"
-          inputMode="numeric"
-          autoComplete="current-password"
-          value={pin}
-          maxLength={32}
-          onChange={(event) => setPin(event.target.value)}
-          placeholder="••••"
-          required
-        />
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        <button className="primary-button" type="submit" disabled={isSubmitting || !pin}>
-          {isSubmitting ? "Opening…" : "Open teacher corner"}
-          <span aria-hidden="true">→</span>
-        </button>
-      </form>
-      <p className="privacy-note"><span aria-hidden="true">🛡️</span> Classroom totals only—no student data.</p>
-    </section>
-  );
 }
 
 function TeacherClassCard({
@@ -1083,8 +1021,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    onSignedOut();
+    if (await lockLunchStars()) {
+      return;
+    }
+    setError("Lunch Stars could not be locked. Please try again.");
   }
 
   return (
@@ -1097,7 +1037,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           <Link className="quiet-button" href="/" target="_blank">
             <span aria-hidden="true">▣</span> Open kid board
           </Link>
-          <button className="text-button" type="button" onClick={signOut}>Lock teacher corner</button>
+          <button className="text-button" type="button" onClick={signOut}>Lock Lunch Stars</button>
         </div>
       </header>
 
@@ -1403,42 +1343,5 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
 }
 
 export function TeacherDashboard() {
-  const [authState, setAuthState] = useState<AuthState>("checking");
-
-  const checkSession = useCallback(async () => {
-    try {
-      const response = await fetch("/api/auth/session", { cache: "no-store" });
-      if (!response.ok) {
-        setAuthState("signed-out");
-        return;
-      }
-      const payload = (await response.json()) as { authenticated?: boolean };
-      setAuthState(payload.authenticated ? "signed-in" : "signed-out");
-    } catch {
-      setAuthState("signed-out");
-    }
-  }, []);
-
-  useEffect(() => {
-    queueMicrotask(() => void checkSession());
-  }, [checkSession]);
-
-  if (authState === "checking") {
-    return (
-      <main className="teacher-gate">
-        <div className="teacher-loading teacher-loading--card" role="status">Opening the teacher corner…</div>
-      </main>
-    );
-  }
-
-  if (authState === "signed-out") {
-    return (
-      <main className="teacher-gate">
-        <Link className="back-link" href="/"><span aria-hidden="true">←</span> Back to the kid board</Link>
-        <LoginCard onSignedIn={() => setAuthState("signed-in")} />
-      </main>
-    );
-  }
-
-  return <Dashboard onSignedOut={() => setAuthState("signed-out")} />;
+  return <Dashboard onSignedOut={announceAppAuthChange} />;
 }

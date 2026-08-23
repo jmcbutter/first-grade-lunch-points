@@ -1,12 +1,12 @@
 import { jsonResponse, routeError } from "@/lib/server/api";
-import { isTeacherAuthenticated } from "@/lib/server/auth";
+import { isAppAuthenticated } from "@/lib/server/auth";
 
 export async function GET(request: Request) {
   try {
     return jsonResponse({
-      authenticated: await isTeacherAuthenticated(request),
+      authenticated: await isAppAuthenticated(request),
     });
   } catch (error) {
-    return routeError(error, "check teacher session");
+    return routeError(error, "check app session");
   }
 }
