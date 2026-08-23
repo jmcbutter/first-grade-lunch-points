@@ -1,4 +1,4 @@
-export const MAX_CLASSROOMS = 12;
+export const MAX_CLASSROOMS_PER_GROUP = 12;
 
 export const CLASSROOM_ACCENT_COLORS = [
   "#C52233",

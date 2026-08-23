@@ -13,7 +13,7 @@ import {
 } from "../classroom-avatar";
 import {
   CLASSROOM_VISUAL_PRESETS,
-  MAX_CLASSROOMS,
+  MAX_CLASSROOMS_PER_GROUP,
   classroomAccentColor,
 } from "../classroom-visuals";
 import { ClassroomAvatar } from "../ClassroomAvatar";
@@ -104,10 +104,13 @@ function ClassroomEditorRow({
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
   const avatarButtonRef = useRef<HTMLButtonElement | null>(null);
-  const isBusy = isSaving || isUploading;
+  const deleteCancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const isBusy = isSaving || isUploading || isDeleting;
 
   const normalized = name.trim().replace(/\s+/g, " ");
   const hasNameChanges = Boolean(normalized) && normalized !== classroom.name;
@@ -136,6 +139,10 @@ function ClassroomEditorRow({
       document.removeEventListener("keydown", closeWithEscape);
     };
   }, [isAvatarPickerOpen]);
+
+  useEffect(() => {
+    if (isConfirmingDelete) deleteCancelButtonRef.current?.focus();
+  }, [isConfirmingDelete]);
 
   async function saveChange(update: { name?: string; avatarId?: string | null }) {
     if (isSaving) return false;
@@ -248,6 +255,36 @@ function ClassroomEditorRow({
     }
   }
 
+  async function deleteClassroom() {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    setStatus("");
+    setError("");
+    try {
+      const response = await fetch(`/api/classes/${classroom.id}`, {
+        method: "DELETE",
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setError(await getErrorMessage(response, "Could not remove that classroom."));
+        return;
+      }
+      const result = (await response.json()) as { updatedClassIds?: number[] };
+      announceLunchStarsChange(
+        "class-deleted",
+        result.updatedClassIds ?? [classroom.id],
+      );
+      await onSaved();
+    } catch {
+      setError("Could not remove that classroom.");
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   return (
     <form
       className="classroom-editor"
@@ -342,8 +379,58 @@ function ClassroomEditorRow({
           onBlur={() => void saveName()}
         />
       </label>
+      <button
+        className="classroom-editor__delete"
+        type="button"
+        aria-label={`Remove ${classroom.name}`}
+        disabled={isBusy}
+        onClick={() => {
+          setIsAvatarPickerOpen(false);
+          setIsConfirmingDelete(true);
+          setStatus("");
+          setError("");
+        }}
+      >
+        Remove
+      </button>
+      {isConfirmingDelete ? (
+        <div
+          className="classroom-editor__delete-confirm"
+          role="group"
+          aria-label={`Confirm removal of ${classroom.name}`}
+        >
+          <p>
+            Remove <strong>{classroom.name}</strong>? Past star records stay saved,
+            but this classroom and its stars leave the active boards.
+          </p>
+          <div>
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => setIsConfirmingDelete(false)}
+              ref={deleteCancelButtonRef}
+            >
+              Keep classroom
+            </button>
+            <button
+              className="classroom-editor__delete-confirm-button"
+              type="button"
+              disabled={isDeleting}
+              onClick={() => void deleteClassroom()}
+            >
+              {isDeleting ? "Removing…" : "Yes, remove"}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <span className="sr-only" role="status">
-        {isUploading ? "Preparing and uploading avatar." : isSaving ? "Saving classroom." : status}
+        {isUploading
+          ? "Preparing and uploading avatar."
+          : isSaving
+            ? "Saving classroom."
+            : isDeleting
+              ? "Removing classroom."
+              : status}
       </span>
       {error ? <p className="classroom-editor__error" role="alert">{error}</p> : null}
     </form>
@@ -353,7 +440,7 @@ function ClassroomEditorRow({
 function nextClassroomName(classes: LunchClass[]) {
   const usedNames = new Set(classes.map((classroom) => classroom.name.toLocaleLowerCase("en-US")));
   if (!usedNames.has("new classroom")) return "New classroom";
-  for (let suffix = 2; suffix <= MAX_CLASSROOMS + 1; suffix += 1) {
+  for (let suffix = 2; suffix <= MAX_CLASSROOMS_PER_GROUP + 1; suffix += 1) {
     const candidate = `New classroom ${suffix}`;
     if (!usedNames.has(candidate.toLocaleLowerCase("en-US"))) return candidate;
   }
@@ -379,7 +466,7 @@ function AddClassroomButton({
   );
   const [error, setError] = useState("");
   const [isAdding, setIsAdding] = useState(false);
-  const isAtLimit = classes.length >= MAX_CLASSROOMS;
+  const isAtLimit = classes.length >= MAX_CLASSROOMS_PER_GROUP;
   const selectedMascot = availablePresets[0]?.mascot ?? "";
 
   async function addClassroom() {
@@ -423,7 +510,7 @@ function AddClassroomButton({
         {isAdding
           ? "Adding classroom…"
           : isAtLimit || !selectedMascot
-            ? `All ${MAX_CLASSROOMS} classrooms added`
+            ? `All ${MAX_CLASSROOMS_PER_GROUP} classrooms added`
             : "Add classroom"}
       </button>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
@@ -1272,7 +1359,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             <small>{activeLunchGroup.name} · {classes.length} ready</small>
           </summary>
           <div className="classroom-settings__content">
-            <p>Add or edit classrooms in {activeLunchGroup.name}. Click an avatar to change it; faded avatars are already in use and will swap places when chosen.</p>
+            <p>Add, edit, or remove classrooms in {activeLunchGroup.name}. Click an avatar to change it; faded avatars are already in use and will swap places when chosen.</p>
             <div className="classroom-editor-list">
               {classes.map((classroom) => (
                 <ClassroomEditorRow
@@ -1286,7 +1373,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
               ))}
             </div>
             <AddClassroomButton
-              classes={allClasses}
+              classes={classes}
               onAdded={async () => {
                 await loadDashboard();
               }}

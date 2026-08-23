@@ -85,6 +85,7 @@ export const classes = sqliteTable(
     updatedAt: text("updated_at")
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+    archivedAt: text("archived_at"),
   },
   (table) => [
     uniqueIndex("classes_sort_order_idx").on(table.sortOrder),

@@ -172,7 +172,11 @@ export async function createAndAssignClassroomAvatar(
 ) {
   const db = await ensureDatabase();
   const [classroom, avatarCount] = await Promise.all([
-    queryOne<{ id: number }>(db, "SELECT id FROM classes WHERE id = ?", [classId]),
+    queryOne<{ id: number }>(
+      db,
+      "SELECT id FROM classes WHERE id = ? AND archived_at IS NULL",
+      [classId],
+    ),
     queryOne<{ count: number }>(db, "SELECT COUNT(*) AS count FROM classroom_avatars"),
   ]);
   if (!classroom) throw new ApiError(404, "Class not found.");
@@ -195,7 +199,7 @@ export async function createAndAssignClassroomAvatar(
     ),
     prepare(
       db,
-      "UPDATE classes SET avatar_id = ?, updated_at = ? WHERE id = ?",
+      "UPDATE classes SET avatar_id = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL",
       [avatarId, updatedAt, classId],
     ),
   ]);

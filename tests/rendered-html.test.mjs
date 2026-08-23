@@ -609,7 +609,7 @@ test("persisted D1 teacher-avatar choices render everywhere with an animal fallb
   );
 });
 
-test("teacher portal can rename classrooms, swap avatars, and upload small pictures", async () => {
+test("teacher portal can rename, remove, and change classroom avatars", async () => {
   const [teacher, styles, liveBridge] = await Promise.all([
     readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
@@ -642,10 +642,17 @@ test("teacher portal can rename classrooms, swap avatars, and upload small pictu
   assert.match(teacher, /Upload a new avatar for \$\{classroom\.name\}/);
   assert.match(teacher, /faded avatars are already in use and will swap places when chosen\./);
   assert.match(liveBridge, /"class-updated"/);
+  assert.match(teacher, /const \[isConfirmingDelete, setIsConfirmingDelete\] = useState\(false\)/);
+  assert.match(teacher, /fetch\(`\/api\/classes\/\$\{classroom\.id\}`,[\s\S]*method: "DELETE"/);
+  assert.match(teacher, /Past star records stay saved/);
+  assert.match(teacher, /Keep classroom/);
+  assert.match(teacher, /Yes, remove/);
+  assert.match(teacher, /announceLunchStarsChange\([\s\S]*"class-deleted"/);
+  assert.match(liveBridge, /"class-deleted"/);
 
   assert.match(
     styles,
-    /\.classroom-editor\s*\{[^}]*min-height:\s*66px[^}]*grid-template-columns:\s*52px minmax\(0, 1fr\)/,
+    /\.classroom-editor\s*\{[^}]*min-height:\s*66px[^}]*grid-template-columns:\s*52px minmax\(0, 1fr\) auto/,
   );
   assert.match(
     styles,
@@ -653,6 +660,7 @@ test("teacher portal can rename classrooms, swap avatars, and upload small pictu
   );
   assert.match(styles, /\.class-avatar-upload input\s*\{[^}]*opacity:\s*0/);
   assert.match(styles, /\.class-avatar-popover > button\.is-used:not\(\.is-selected\)\s*\{[^}]*grayscale\(1\)[^}]*opacity:\s*0\.4/);
+  assert.match(styles, /\.classroom-editor__delete-confirm\s*\{/);
 });
 
 test("teacher portal explains automatic rollover and safely confirms a manual reset", async () => {
@@ -784,9 +792,9 @@ test("teacher classroom setup adds a compact editable row in the selected group"
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
 
-  assert.match(visuals, /export const MAX_CLASSROOMS = 12/);
+  assert.match(visuals, /export const MAX_CLASSROOMS_PER_GROUP = 12/);
   assert.match(visuals, /export const CLASSROOM_VISUAL_PRESETS = \[/);
-  assert.match(teacher, /classes\.length >= MAX_CLASSROOMS/);
+  assert.match(teacher, /classes\.length >= MAX_CLASSROOMS_PER_GROUP/);
   assert.match(teacher, /CLASSROOM_VISUAL_PRESETS\.filter\([\s\S]*!usedMascots\.has/);
   assert.match(teacher, /function AddClassroomButton\(/);
   assert.match(teacher, /function nextClassroomName\(/);
@@ -799,6 +807,7 @@ test("teacher classroom setup adds a compact editable row in the selected group"
   assert.match(teacher, /className="add-classroom-action"/);
   assert.match(teacher, /Add classroom/);
   assert.match(teacher, /<small>\{activeLunchGroup\.name\} · \{classes\.length\} ready<\/small>/);
+  assert.match(teacher, /<AddClassroomButton[\s\S]*classes=\{classes\}/);
   assert.match(liveBridge, /"class-added"/);
   assert.match(styles, /\.add-classroom-action \{/);
   assert.doesNotMatch(styles, /\.mascot-picker \{/);

@@ -64,7 +64,7 @@ test("active-group APIs are protected and every score-changing workflow is group
     service.indexOf("export async function awardPoints"),
     service.indexOf("export async function endLunch"),
   );
-  assert.match(award, /WHERE lunch_group_id = \? AND id IN/);
+  assert.match(award, /WHERE lunch_group_id = \?[\s\S]*archived_at IS NULL[\s\S]*AND id IN/);
   assert.match(award, /Choose classrooms from the active lunch group/);
 
   const ending = service.slice(
@@ -79,7 +79,7 @@ test("active-group APIs are protected and every score-changing workflow is group
     service.indexOf("export function validResetAllConfirmation"),
   );
   assert.match(reset, /UPDATE point_events/);
-  assert.match(reset, /SELECT id FROM classes WHERE lunch_group_id = \?/);
+  assert.match(reset, /SELECT id FROM classes[\s\S]*WHERE lunch_group_id = \? AND archived_at IS NULL/);
   assert.match(reset, /active_class\.lunch_group_id = \?/);
   assert.doesNotMatch(reset, /UPDATE point_batches\s+SET undone_at/);
 
@@ -102,7 +102,8 @@ test("the teacher switch drives the projector and scopes classroom editing", asy
   assert.match(teacher, /fetch\("\/api\/lunch-groups", \{/);
   assert.match(teacher, /announceLunchStarsChange\("lunch-group-changed"\)/);
   assert.match(teacher, /<details className="classroom-settings">/);
-  assert.match(teacher, /Add or edit classrooms in \{activeLunchGroup\.name\}/);
+  assert.match(teacher, /Add, edit, or remove classrooms in \{activeLunchGroup\.name\}/);
+  assert.match(teacher, /classes=\{classes\}/);
   assert.match(teacher, /\{classes\.map\(\(classroom\) => \(/);
   assert.match(teacher, /<AddClassroomButton/);
   assert.doesNotMatch(teacher, /Lunch group assignments|lunch-group-assignments|assignClassToLunchGroup/);

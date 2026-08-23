@@ -69,7 +69,8 @@ const CREATE_STATEMENTS = [
     shape TEXT NOT NULL,
     sort_order INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    archived_at TEXT
   )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS classes_sort_order_idx ON classes (sort_order)",
   `CREATE TABLE IF NOT EXISTS beary_settings (
@@ -352,6 +353,15 @@ async function initialize(db: DatabaseBinding) {
   const classColumns = await db
     .prepare("PRAGMA table_info(classes)")
     .all<{ name: string }>();
+  const needsArchivedAtColumn = !(classColumns.results ?? []).some(
+    (column) => column.name === "archived_at",
+  );
+  if (needsArchivedAtColumn) {
+    await db
+      .prepare("ALTER TABLE classes ADD COLUMN archived_at TEXT")
+      .run();
+  }
+
   const hasLegacyAvatarColumn = (classColumns.results ?? []).some(
     (column) => column.name === "avatar_key",
   );
@@ -382,6 +392,7 @@ async function initialize(db: DatabaseBinding) {
            ELSE NULL
          END
          WHERE avatar_id IS NULL
+           AND archived_at IS NULL
            AND avatar_key IN ('teacher-1', 'teacher-2', 'teacher-3', 'teacher-4', 'teacher-5', 'teacher-6')`,
       )
       .run();
@@ -390,7 +401,7 @@ async function initialize(db: DatabaseBinding) {
       Object.entries(DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID).map(([id, avatarId]) =>
         db
           .prepare(
-            "UPDATE classes SET avatar_id = ? WHERE id = ? AND avatar_id IS NULL",
+            "UPDATE classes SET avatar_id = ? WHERE id = ? AND avatar_id IS NULL AND archived_at IS NULL",
           )
           .bind(avatarId, Number(id)),
       ),

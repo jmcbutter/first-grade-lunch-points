@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("teacher-created classes use a protected and bounded API", async () => {
+test("teacher-created classes use a protected API bounded per lunch group", async () => {
   const [route, service, pointsRoute, visuals] = await Promise.all([
     readFile(new URL("../app/api/classes/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
@@ -18,7 +18,7 @@ test("teacher-created classes use a protected and bounded API", async () => {
   assert.match(route, /export async function PATCH\(request: Request\)/);
   assert.match(route, /updateClass\(id, normalizedClassUpdate\(body, true\)\)/);
 
-  assert.match(visuals, /export const MAX_CLASSROOMS = 12/);
+  assert.match(visuals, /export const MAX_CLASSROOMS_PER_GROUP = 12/);
   assert.match(visuals, /export const CLASSROOM_VISUAL_PRESETS/);
   assert.match(service, /Class details contain an unsupported field/);
   assert.match(service, /Choose an available classroom friend/);
@@ -28,9 +28,47 @@ test("teacher-created classes use a protected and bounded API", async () => {
   assert.match(service, /duplicate\.mascot = \?/);
   assert.match(service, /A class with that name already exists/);
   assert.match(service, /That classroom friend is already in use/);
+  assert.match(service, /WHERE lunch_group_id = \? AND archived_at IS NULL/);
+  assert.match(service, /classrooms to one lunch group/);
 
-  assert.match(pointsRoute, /body\.classIds\.length > MAX_CLASSROOMS/);
-  assert.match(pointsRoute, /Choose between one and \$\{MAX_CLASSROOMS\} classes/);
+  assert.match(pointsRoute, /body\.classIds\.length > MAX_CLASSROOMS_PER_GROUP/);
+  assert.match(pointsRoute, /Choose between one and \$\{MAX_CLASSROOMS_PER_GROUP\} classes/);
+});
+
+test("classroom removal archives the roster entry without deleting star history", async () => {
+  const [route, service, schema, migration, database, avatarStorage] = await Promise.all([
+    readFile(new URL("../app/api/classes/[id]/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0010_slimy_dracula.sql", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/database.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/server/classroom-avatar-storage.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(schema, /archivedAt: text\("archived_at"\)/);
+  assert.match(migration, /ALTER TABLE `classes` ADD `archived_at` text/);
+  assert.match(database, /ALTER TABLE classes ADD COLUMN archived_at TEXT/);
+  assert.match(route, /export async function DELETE\(request: Request, context: RouteContext\)/);
+  assert.equal((route.match(/await requireTeacher\(request\)/g) ?? []).length, 2);
+  assert.match(route, /jsonResponse\(await archiveClass\(id\)\)/);
+
+  const archiveStart = service.indexOf("export async function archiveClass");
+  const archiveEnd = service.indexOf("export async function createClass", archiveStart);
+  assert.ok(archiveStart >= 0 && archiveEnd > archiveStart);
+  const archive = service.slice(archiveStart, archiveEnd);
+  assert.match(archive, /SET archived_at = \?, avatar_id = NULL, updated_at = \?/);
+  assert.match(archive, /WHERE id = \? AND archived_at IS NULL/);
+  assert.doesNotMatch(archive, /DELETE FROM classes/);
+
+  assert.match(service, /FROM classes\s+WHERE archived_at IS NULL\s+ORDER BY sort_order/);
+  assert.ok(
+    (service.match(/c\.archived_at IS NULL/g) ?? []).length >= 5,
+    "score totals and activity should exclude archived classrooms",
+  );
+  assert.match(
+    avatarStorage,
+    /SELECT id FROM classes WHERE id = \? AND archived_at IS NULL/,
+  );
 });
 
 test("teacher avatars are small D1 blobs with protected upload and delivery", async () => {
@@ -124,7 +162,7 @@ test("teacher avatars are small D1 blobs with protected upload and delivery", as
   assert.match(service, /normalizedAvatarId\(body\.avatarId\)/);
   assert.match(service, /classroomAvatarExists\(avatarId\)/);
   assert.match(service, /Choose a picture from the avatar library/);
-  assert.match(service, /SELECT id FROM classes WHERE avatar_id = \? AND id != \?/);
+  assert.match(service, /SELECT id FROM classes WHERE avatar_id = \? AND id != \? AND archived_at IS NULL/);
   assert.match(
     service,
     /UPDATE classes SET avatar_id = NULL, updated_at = \? WHERE id IN \(\?, \?\)/,
@@ -139,7 +177,7 @@ test("teacher avatars are small D1 blobs with protected upload and delivery", as
   assert.match(avatarStorage, /CLASSROOM_AVATAR_LIBRARY_LIMIT/);
   assert.match(avatarStorage, /crypto\.randomUUID\(\)/);
   assert.match(avatarStorage, /INSERT INTO classroom_avatars/);
-  assert.match(avatarStorage, /UPDATE classes SET avatar_id = \?, updated_at = \? WHERE id = \?/);
+  assert.match(avatarStorage, /UPDATE classes SET avatar_id = \?, updated_at = \? WHERE id = \? AND archived_at IS NULL/);
   assert.match(avatarListRoute, /await requireTeacher\(request\)/);
   assert.match(avatarImageRoute, /await requireAppAccess\(request\)/);
   assert.match(avatarImageRoute, /private, no-cache/);

@@ -2207,7 +2207,7 @@ p {
   position: relative;
   display: grid;
   min-height: 66px;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 11px;
   padding: 7px 10px;
@@ -2254,6 +2254,74 @@ p {
   color: var(--ink);
   font-size: 0.95rem;
   font-weight: 850;
+}
+
+.classroom-editor__delete {
+  min-height: 42px;
+  padding: 7px 9px;
+  border: 2px solid var(--palette-red-deep);
+  border-radius: 11px;
+  background: var(--palette-white);
+  color: var(--palette-red-deep);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.classroom-editor__delete:hover {
+  background: var(--palette-red-soft);
+}
+
+.classroom-editor__delete:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.classroom-editor__delete-confirm {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid color-mix(in srgb, var(--palette-red-deep) 58%, var(--palette-silver));
+  border-radius: 12px;
+  background: var(--palette-red-soft);
+}
+
+.classroom-editor__delete-confirm p {
+  margin: 0;
+  color: var(--palette-black);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.classroom-editor__delete-confirm > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.classroom-editor__delete-confirm button {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 2px solid var(--palette-black);
+  border-radius: 10px;
+  background: var(--palette-white);
+  color: var(--palette-black);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 900;
+}
+
+.classroom-editor__delete-confirm button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.classroom-editor__delete-confirm .classroom-editor__delete-confirm-button {
+  border-color: var(--palette-red-deep);
+  background: var(--palette-red-deep);
+  color: var(--palette-white);
 }
 
 .class-avatar-popover {
@@ -6886,6 +6954,8 @@ body {
 
 .class-avatar-popover > button:focus-visible,
 .class-avatar-upload:focus-within,
+.classroom-editor__delete:focus-visible,
+.classroom-editor__delete-confirm button:focus-visible,
 .beary-stage-card input:focus-visible {
   outline: 4px solid var(--focus);
   outline-offset: 3px;

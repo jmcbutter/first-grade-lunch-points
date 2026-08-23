@@ -4,14 +4,14 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 
 ## What is included
 
-- Six starter classroom avatars stored as small D1 blobs, with room for up to twelve classrooms
+- Six starter classroom avatars stored as small D1 blobs, with room for up to twelve active classrooms in each lunch group
 - One shared app password protecting the kid board, teacher tools, and data APIs with a signed session cookie
 - Multi-class star awards and one-tap batch undo
 - Event history stored in Cloudflare D1
 - Chicago-time daily and weekly leaderboard totals
 - Three independent lunch groups—Kindergarten, 1st Grade, and 2nd Grade—with a teacher-controlled active group that also switches the projected board
 - Three protected lunch groups; switching the active group scopes both scoring and classroom setup, and existing classrooms begin in Kindergarten
-- Compact classroom creation plus inline label editing and image-only avatar selection or upload in the teacher corner
+- Compact classroom creation, removal, inline label editing, and image-only avatar selection or upload in the teacher corner
 - Guarded controls to reset today or clear every recorded star and return Beary to Baby; normal daily totals roll over automatically at midnight Central Time
 - A teacher-triggered End Lunch finale that briefly builds suspense, then celebrates every classroom tied for the day’s most stars
 - Full-screen child display that picks up phone awards in about 0–1.5 seconds while projected
@@ -52,7 +52,7 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
-`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the selected avatar ID, and one lunch-group assignment. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals and optional daily minimum; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the selected avatar ID, one lunch-group assignment, and whether the classroom is archived. Removing a classroom archives it and releases its avatar instead of deleting its historical stars; archived classrooms no longer appear in setup, scoring, leaderboards, or Beary totals. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals and optional daily minimum; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
 
 ## Adding another avatar
 
@@ -98,6 +98,8 @@ The app is prepared for Cloudflare Workers and D1. A `workers.dev` address, Work
    npm run deploy
    ```
 
+For later updates that add a file under `drizzle/`, run the migration command in step 4 before publishing the updated Worker. D1 records which migrations have already run, so the command is safe to repeat.
+
 Cloudflare returns a free `https://lunch-stars.<your-subdomain>.workers.dev` address. A custom domain is optional and is the only part that may cost money if the school does not already own one.
 
 For an optional second layer of protection, Cloudflare Access can cover the entire deployment. Lunch Stars itself already requires the shared password before showing either the kid board or teacher tools.
@@ -117,4 +119,4 @@ This project intentionally does not use ChatGPT Sites for publication because th
 - `drizzle/` — database migration
 - `wrangler.jsonc` — Cloudflare Worker and D1 configuration
 
-The teacher corner can add, rename, and reassign pictures for up to twelve classrooms after deployment, so normal school setup does not require a code change.
+The teacher corner can add, rename, remove, and reassign pictures for up to twelve active classrooms per lunch group after deployment, so normal school setup does not require a code change. Removing a classroom preserves its historical star events in D1.

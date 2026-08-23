@@ -1,6 +1,6 @@
 import {
   CLASSROOM_VISUAL_PRESETS,
-  MAX_CLASSROOMS,
+  MAX_CLASSROOMS_PER_GROUP,
 } from "@/app/classroom-visuals";
 import {
   BEARY_THRESHOLD_KEYS,
@@ -93,7 +93,7 @@ interface LunchCeremonyRow {
 
 type LunchStarsDatabase = Awaited<ReturnType<typeof ensureDatabase>>;
 
-export { MAX_CLASSROOMS } from "@/app/classroom-visuals";
+export { MAX_CLASSROOMS_PER_GROUP } from "@/app/classroom-visuals";
 
 function count(value: SqlValue | undefined) {
   const numeric = Number(value ?? 0);
@@ -130,6 +130,7 @@ export async function getLunchGroupSetup() {
       `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
               avatar_id AS avatarId, color, shape
        FROM classes
+       WHERE archived_at IS NULL
        ORDER BY sort_order, id`,
     ),
     listClassroomAvatars(),
@@ -236,6 +237,7 @@ async function activePointTotal(
      WHERE pb.undone_at IS NULL
        AND pe.undone_at IS NULL
        AND c.lunch_group_id = ?
+       AND c.archived_at IS NULL
        AND pe.created_at >= ?
        AND pe.created_at < ?`,
     [lunchGroupId, range.start, range.end],
@@ -345,6 +347,7 @@ export async function getLeaderboard(now = new Date()) {
               avatar_id AS avatarId, color, shape
        FROM classes
        WHERE lunch_group_id = ?
+         AND archived_at IS NULL
        ORDER BY sort_order, id`,
       [lunchGroupId],
     ),
@@ -357,6 +360,7 @@ export async function getLeaderboard(now = new Date()) {
        WHERE pb.undone_at IS NULL
          AND pe.undone_at IS NULL
          AND c.lunch_group_id = ?
+         AND c.archived_at IS NULL
          AND pe.created_at >= ?
          AND pe.created_at < ?
        GROUP BY pe.class_id`,
@@ -595,7 +599,9 @@ export async function awardPoints(classIds: number[]) {
     db,
     `SELECT id
      FROM classes
-     WHERE lunch_group_id = ? AND id IN (${placeholders})`,
+     WHERE lunch_group_id = ?
+       AND archived_at IS NULL
+       AND id IN (${placeholders})`,
     [lunchGroupId, ...classIds],
   );
 
@@ -653,6 +659,7 @@ export async function endLunch(now = new Date()) {
      WHERE pb.undone_at IS NULL
        AND pe.undone_at IS NULL
        AND c.lunch_group_id = ?
+       AND c.archived_at IS NULL
        AND pe.created_at >= ?
        AND pe.created_at < ?
      GROUP BY pe.class_id
@@ -751,7 +758,8 @@ export async function resetToday(expectedTotal: number, now = new Date()) {
        AND created_at >= ?
        AND created_at < ?
        AND class_id IN (
-         SELECT id FROM classes WHERE lunch_group_id = ?
+         SELECT id FROM classes
+         WHERE lunch_group_id = ? AND archived_at IS NULL
        )
        AND batch_id IN (
          SELECT id FROM point_batches WHERE undone_at IS NULL
@@ -766,6 +774,7 @@ export async function resetToday(expectedTotal: number, now = new Date()) {
          WHERE active_batch.undone_at IS NULL
            AND active_event.undone_at IS NULL
            AND active_class.lunch_group_id = ?
+           AND active_class.archived_at IS NULL
            AND active_event.created_at >= ?
            AND active_event.created_at < ?
        )
@@ -791,6 +800,7 @@ export async function resetToday(expectedTotal: number, now = new Date()) {
      WHERE pb.undone_at IS NULL
        AND pe.undone_at IS NULL
        AND c.lunch_group_id = ?
+       AND c.archived_at IS NULL
        AND pe.created_at >= ?
        AND pe.created_at < ?`,
     [lunchGroupId, today.start, today.end],
@@ -904,6 +914,7 @@ export async function getRecentActivity(limit = 20) {
      WHERE pb.undone_at IS NULL
        AND pe.undone_at IS NULL
        AND c.lunch_group_id = ?
+       AND c.archived_at IS NULL
        AND pe.created_at >= ?
        AND pe.created_at < ?
      ORDER BY pe.created_at DESC, pe.id DESC
@@ -1013,7 +1024,7 @@ export async function updateClass(id: number, update: ClassUpdate) {
     `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
             avatar_id AS avatarId, color, shape
      FROM classes
-     WHERE id = ?`,
+     WHERE id = ? AND archived_at IS NULL`,
     [id],
   );
 
@@ -1027,14 +1038,47 @@ export async function updateClass(id: number, update: ClassUpdate) {
     : update.avatarId;
   const lunchGroupId = update.lunchGroupId ?? Number(current.lunchGroupId);
 
-  if (name.toLocaleLowerCase("en-US") !== current.name.toLocaleLowerCase("en-US")) {
+  if (
+    name.toLocaleLowerCase("en-US") !== current.name.toLocaleLowerCase("en-US")
+    || lunchGroupId !== Number(current.lunchGroupId)
+  ) {
     const duplicate = await queryOne<{ id: number }>(
       db,
-      "SELECT id FROM classes WHERE id != ? AND name = ? COLLATE NOCASE",
-      [id, name],
+      `SELECT id FROM classes
+       WHERE id != ?
+         AND lunch_group_id = ?
+         AND archived_at IS NULL
+         AND name = ? COLLATE NOCASE`,
+      [id, lunchGroupId, name],
     );
     if (duplicate) {
       throw new ApiError(409, "A class with that name already exists.");
+    }
+  }
+
+  if (lunchGroupId !== Number(current.lunchGroupId)) {
+    const targetGroup = await queryOne<{
+      classCount: number;
+      duplicateMascotCount: number;
+    }>(
+      db,
+      `SELECT
+         COUNT(*) AS classCount,
+         SUM(CASE WHEN mascot = ? THEN 1 ELSE 0 END) AS duplicateMascotCount
+       FROM classes
+       WHERE id != ?
+         AND lunch_group_id = ?
+         AND archived_at IS NULL`,
+      [current.mascot, id, lunchGroupId],
+    );
+    if (Number(targetGroup?.duplicateMascotCount ?? 0) > 0) {
+      throw new ApiError(409, "That classroom friend is already in use.");
+    }
+    if (Number(targetGroup?.classCount ?? 0) >= MAX_CLASSROOMS_PER_GROUP) {
+      throw new ApiError(
+        409,
+        `You can add up to ${MAX_CLASSROOMS_PER_GROUP} classrooms to one lunch group.`,
+      );
     }
   }
 
@@ -1046,7 +1090,7 @@ export async function updateClass(id: number, update: ClassUpdate) {
   const avatarOwner = avatarId && avatarId !== current.avatarId
     ? await queryOne<{ id: number }>(
         db,
-        "SELECT id FROM classes WHERE avatar_id = ? AND id != ?",
+        "SELECT id FROM classes WHERE avatar_id = ? AND id != ? AND archived_at IS NULL",
         [avatarId, id],
       )
     : null;
@@ -1101,7 +1145,7 @@ export async function updateClass(id: number, update: ClassUpdate) {
             avatar_id AS avatarId, color, shape,
             updated_at AS updatedAt
      FROM classes
-     WHERE id = ?`,
+     WHERE id = ? AND archived_at IS NULL`,
     [id],
   );
 
@@ -1123,6 +1167,35 @@ export async function renameClass(id: number, name: string) {
   return updateClass(id, { name });
 }
 
+export async function archiveClass(id: number) {
+  const db = await ensureDatabase();
+  const archivedAt = new Date().toISOString();
+  const classroom = await queryOne<{
+    id: number;
+    name: string;
+    lunchGroupId: number;
+  }>(
+    db,
+    `UPDATE classes
+     SET archived_at = ?, avatar_id = NULL, updated_at = ?
+     WHERE id = ? AND archived_at IS NULL
+     RETURNING id, name, lunch_group_id AS lunchGroupId`,
+    [archivedAt, archivedAt, id],
+  );
+
+  if (!classroom) throw new ApiError(404, "Class not found.");
+
+  return {
+    success: true,
+    class: {
+      id: Number(classroom.id),
+      name: classroom.name,
+      lunchGroupId: Number(classroom.lunchGroupId),
+    },
+    updatedClassIds: [Number(classroom.id)],
+  };
+}
+
 export async function createClass(name: string, mascot: string) {
   const db = await ensureDatabase();
   const lunchGroupId = await activeLunchGroupId(db);
@@ -1138,25 +1211,32 @@ export async function createClass(name: string, mascot: string) {
     `INSERT INTO classes
        (id, name, mascot, lunch_group_id, avatar_id, color, shape, sort_order)
      SELECT
-       COALESCE(MAX(id), 0) + 1,
+       (SELECT COALESCE(MAX(id), 0) + 1 FROM classes),
        ?,
        ?,
        ?,
        NULL,
        ?,
        ?,
-       COALESCE(MAX(sort_order), 0) + 1
-     FROM classes
-     HAVING COUNT(*) < ?
+       (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM classes)
+     WHERE (
+       SELECT COUNT(*)
+       FROM classes
+       WHERE lunch_group_id = ? AND archived_at IS NULL
+     ) < ?
        AND NOT EXISTS (
          SELECT 1
          FROM classes AS duplicate
-         WHERE duplicate.name = ? COLLATE NOCASE
+         WHERE duplicate.lunch_group_id = ?
+           AND duplicate.archived_at IS NULL
+           AND duplicate.name = ? COLLATE NOCASE
        )
        AND NOT EXISTS (
          SELECT 1
          FROM classes AS duplicate
-         WHERE duplicate.mascot = ?
+         WHERE duplicate.lunch_group_id = ?
+           AND duplicate.archived_at IS NULL
+           AND duplicate.mascot = ?
        )
      RETURNING
        id,
@@ -1173,8 +1253,11 @@ export async function createClass(name: string, mascot: string) {
       lunchGroupId,
       preset.color,
       preset.shape,
-      MAX_CLASSROOMS,
+      lunchGroupId,
+      MAX_CLASSROOMS_PER_GROUP,
+      lunchGroupId,
       name,
+      lunchGroupId,
       preset.mascot,
     ],
   );
@@ -1190,8 +1273,9 @@ export async function createClass(name: string, mascot: string) {
          COUNT(*) AS classCount,
          SUM(CASE WHEN name = ? COLLATE NOCASE THEN 1 ELSE 0 END) AS duplicateNameCount,
          SUM(CASE WHEN mascot = ? THEN 1 ELSE 0 END) AS duplicateMascotCount
-       FROM classes`,
-      [name, preset.mascot],
+       FROM classes
+       WHERE lunch_group_id = ? AND archived_at IS NULL`,
+      [name, preset.mascot, lunchGroupId],
     );
     if (Number(reason?.duplicateNameCount ?? 0) > 0) {
       throw new ApiError(409, "A class with that name already exists.");
@@ -1199,8 +1283,11 @@ export async function createClass(name: string, mascot: string) {
     if (Number(reason?.duplicateMascotCount ?? 0) > 0) {
       throw new ApiError(409, "That classroom friend is already in use.");
     }
-    if (Number(reason?.classCount ?? 0) >= MAX_CLASSROOMS) {
-      throw new ApiError(409, `You can add up to ${MAX_CLASSROOMS} classes.`);
+    if (Number(reason?.classCount ?? 0) >= MAX_CLASSROOMS_PER_GROUP) {
+      throw new ApiError(
+        409,
+        `You can add up to ${MAX_CLASSROOMS_PER_GROUP} classrooms to one lunch group.`,
+      );
     }
     throw new ApiError(409, "The class list changed. Please try again.");
   }

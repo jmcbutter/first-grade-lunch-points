@@ -2,7 +2,7 @@ import { ApiError, jsonResponse, readJsonObject, routeError } from "@/lib/server
 import { requireTeacher } from "@/lib/server/auth";
 import {
   awardPoints,
-  MAX_CLASSROOMS,
+  MAX_CLASSROOMS_PER_GROUP,
   validClassId,
 } from "@/lib/server/lunch-stars";
 
@@ -13,10 +13,13 @@ export async function POST(request: Request) {
     if (!Array.isArray(body.classIds)) {
       throw new ApiError(400, "Choose at least one class.");
     }
-    if (body.classIds.length < 1 || body.classIds.length > MAX_CLASSROOMS) {
+    if (
+      body.classIds.length < 1
+      || body.classIds.length > MAX_CLASSROOMS_PER_GROUP
+    ) {
       throw new ApiError(
         400,
-        `Choose between one and ${MAX_CLASSROOMS} classes.`,
+        `Choose between one and ${MAX_CLASSROOMS_PER_GROUP} classes.`,
       );
     }
 
