@@ -1162,13 +1162,15 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 <div className="award-dock__picks">
                   {selectedClasses.map((classroom) => (
                     <span
+                      role="img"
+                      aria-label={`${classroom.name} selected`}
+                      title={classroom.name}
                       style={{ "--class-color": classroomAccentColor(classroom.id) } as React.CSSProperties}
                       key={classroom.id}
                     >
                       <span className={`shape-${classroom.shape ?? "circle"}`} aria-hidden="true">
                         <ClassroomAvatar avatarKey={classroom.avatarKey} mascot={classroom.mascot} />
                       </span>
-                      <b>{classroom.name}</b>
                     </span>
                   ))}
                 </div>

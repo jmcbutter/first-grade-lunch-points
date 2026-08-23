@@ -1926,13 +1926,14 @@ p {
 }
 
 .award-dock__picks > span {
-  display: inline-grid;
-  grid-template-columns: 38px auto;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 10px 5px 5px;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  padding: 4px;
   border: 2px solid var(--palette-black);
-  border-radius: 999px;
+  border-radius: 15px;
   background: var(--palette-white);
   box-shadow: 2px 3px 0 var(--palette-gold);
 }
@@ -1946,11 +1947,6 @@ p {
   border: 2px solid var(--palette-black);
   border-radius: 50%;
   background: var(--class-color);
-}
-
-.award-dock__picks b {
-  font-family: var(--font-round);
-  font-size: 0.92rem;
 }
 
 .award-button {

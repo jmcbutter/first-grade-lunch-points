@@ -752,6 +752,9 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
   assert.doesNotMatch(teacher, /step-badge|panel-heading|Clear picks/);
   assert.doesNotMatch(teacher, /is now on the kid board/);
   assert.match(teacher, /className="award-dock__picks"/);
+  assert.match(teacher, /aria-label=\{`\$\{classroom\.name\} selected`\}/);
+  assert.doesNotMatch(teacher, /award-dock__picks[\s\S]{0,700}<b>\{classroom\.name\}<\/b>/);
+  assert.match(styles, /\.award-dock__picks > span\s*\{[^}]*flex:\s*0 0 48px/);
   const selectedAt = teacher.indexOf('className="award-dock__selection"');
   const giveStarAt = teacher.indexOf('className="award-button"', selectedAt);
   assert.ok(selectedAt >= 0 && giveStarAt > selectedAt, "selected classrooms should appear above Give star");
