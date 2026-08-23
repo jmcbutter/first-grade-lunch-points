@@ -228,12 +228,12 @@ test("the complete teacher workflow stays usable on narrow phones", async () => 
     /\.teacher-topbar\s*\{[^}]*position:\s*sticky[^}]*backdrop-filter:\s*blur/,
   );
   assert.match(
-    mobileStyles,
-    /\.award-dock\s*\{[^}]*bottom:\s*max\(8px, env\(safe-area-inset-bottom\)\)/,
+    styles,
+    /\.award-dock\s*\{[^}]*position:\s*fixed[^}]*left:\s*50%[^}]*bottom:\s*max\(12px, env\(safe-area-inset-bottom\)\)/,
   );
   assert.match(
     mobileStyles,
-    /\.award-panel__final-actions\s*\{[^}]*grid-template-columns:\s*1fr/,
+    /\.award-dock\s*\{[^}]*width:\s*calc\(100vw - 20px\)/,
   );
   assert.match(
     mobileStyles,
@@ -718,6 +718,12 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
     /Fast lunchtime scoring|Who earned a star\?|Tap one or more classroom friends/,
   );
   assert.match(teacher, /className="end-lunch-button"/);
+  assert.match(teacher, /const \[isConfirmingEndLunch, setIsConfirmingEndLunch\] = useState\(false\)/);
+  assert.match(teacher, /className="award-dock__confirm"[\s\S]*aria-label="Confirm End Lunch"/);
+  assert.match(teacher, /Ready to end lunch\?/);
+  assert.match(teacher, /onClick=\{\(\) => setIsConfirmingEndLunch\(true\)\}/);
+  assert.match(teacher, /className="end-lunch-cancel-button"/);
+  assert.match(teacher, /onClick=\{\(\) => setIsConfirmingEndLunch\(false\)\}[\s\S]*ref=\{endLunchCancelButton\}[\s\S]*Not yet/);
   assert.doesNotMatch(teacher, /step-badge|panel-heading|Clear picks/);
   assert.doesNotMatch(teacher, /is now on the kid board/);
   assert.match(teacher, /className="award-dock__picks"/);
@@ -727,6 +733,13 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
   const selectedAt = teacher.indexOf('className="award-dock__selection"');
   const giveStarAt = teacher.indexOf('className="award-button"', selectedAt);
   assert.ok(selectedAt >= 0 && giveStarAt > selectedAt, "selected classrooms should appear above Give star");
+  const awardDockStart = teacher.indexOf('<div className="award-dock">');
+  const utilityActionsStart = teacher.indexOf('<div className="award-panel__utility-actions">');
+  const endLunchButton = teacher.indexOf('className="end-lunch-button"', awardDockStart);
+  assert.ok(
+    awardDockStart >= 0 && endLunchButton > awardDockStart && endLunchButton < utilityActionsStart,
+    "End Lunch should stay in the pinned Give Star dock",
+  );
   assert.match(teacher, /disabled=\{todayTotal === 0 \|\| isEndingLunch\}/);
   assert.match(teacher, /fetch\("\/api\/lunch\/end", \{ method: "POST" \}\)/);
   assert.match(teacher, /announceLunchStarsChange\("lunch-ended", winnerIds\)/);
@@ -749,11 +762,10 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
 
   assert.match(styles, /\.lunch-end-ceremony\s*\{[\s\S]*position:\s*fixed[\s\S]*inset:\s*0[\s\S]*height:\s*100dvh/);
   assert.match(styles, /\.lunch-end-ceremony__question\s*\{[\s\S]*animation:\s*lunchEndQuestion 3s/);
-  const awardPanelStart = teacher.indexOf('<section className="award-panel"');
-  const awardPanelEnd = teacher.indexOf("</section>", awardPanelStart);
-  const endLunchButton = teacher.indexOf('className="end-lunch-button"', awardPanelStart);
-  assert.ok(awardPanelStart >= 0 && endLunchButton > awardPanelStart && endLunchButton < awardPanelEnd);
-  assert.match(styles, /\.award-panel__final-actions\s*\{/);
+  assert.match(styles, /\.award-dock__actions\s*\{/);
+  assert.match(styles, /\.award-dock__confirm\s*\{/);
+  assert.match(styles, /\.end-lunch-cancel-button,\s*\.end-lunch-confirm-button\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(styles, /\.award-panel__utility-actions\s*\{/);
   assert.match(styles, /\.lunch-end-ceremony\s*\{[\s\S]*color-mix\(in srgb, var\(--palette-white\) 78%, transparent\)[\s\S]*backdrop-filter:\s*blur\(5px\)/);
   assert.match(styles, /@keyframes lunchEndWinnerZoom/);
   assert.match(styles, /@keyframes lunchEndWinnerCheer/);

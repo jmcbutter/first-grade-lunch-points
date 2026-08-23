@@ -1756,7 +1756,7 @@ p {
 .teacher-content {
   width: min(1120px, calc(100% - 40px));
   margin: 0 auto;
-  padding: 38px 0 70px;
+  padding: 38px 0 calc(220px + env(safe-area-inset-bottom));
 }
 
 .today-mini-total {
@@ -1947,11 +1947,21 @@ p {
 }
 
 .award-dock {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
   display: grid;
-  gap: 14px;
-  margin-top: 24px;
-  padding-top: 22px;
-  border-top: 2px dashed #d7cfc2;
+  width: min(720px, calc(100vw - 40px));
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 3px solid var(--palette-black);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--palette-white) 94%, transparent);
+  box-shadow: 0 7px 0 var(--palette-gold);
+  transform: translateX(-50%);
+  backdrop-filter: blur(12px);
 }
 
 .award-dock__selection {
@@ -2016,17 +2026,57 @@ p {
   font-size: 1.35rem;
 }
 
-.award-panel__final-actions {
+.award-dock__actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.72fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(180px, 0.75fr);
+  gap: 9px;
+}
+
+.award-dock__actions > button {
+  width: 100%;
+}
+
+.award-dock__confirm {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(420px, 100%);
+  padding: 16px;
+  border: 3px solid var(--palette-black);
+  border-radius: 18px;
+  background: var(--palette-white);
+  box-shadow: 0 7px 0 var(--palette-gold);
+}
+
+.award-dock__confirm strong {
+  font-family: var(--font-round);
+  font-size: 1.08rem;
+}
+
+.award-dock__confirm p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.award-dock__confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.award-panel__utility-actions {
+  display: flex;
+  justify-content: flex-end;
   margin-top: 16px;
   padding-top: 18px;
   border-top: 2px solid var(--palette-silver);
 }
 
-.award-panel__final-actions > button {
-  width: 100%;
+.award-panel__utility-actions > button {
+  width: min(100%, 360px);
   min-height: 48px;
 }
 
@@ -3626,18 +3676,6 @@ p {
   .teacher-class-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-
-  .award-dock {
-    position: sticky;
-    z-index: 4;
-    bottom: 10px;
-    margin: 20px -8px -8px;
-    padding: 16px;
-    border: 2px solid var(--navy);
-    border-radius: 20px;
-    background: var(--paper);
-    box-shadow: 0 6px 0 var(--navy);
   }
 
   .award-button {
@@ -6884,8 +6922,8 @@ body {
   padding: 10px 20px;
   border: 3px solid var(--palette-black);
   border-radius: 16px;
-  background: var(--palette-red);
-  box-shadow: 0 5px 0 var(--palette-gold);
+  background: var(--palette-black);
+  box-shadow: 0 5px 0 var(--palette-red);
   color: var(--palette-white);
   font: 900 0.93rem/1 var(--font-round);
   letter-spacing: 0.015em;
@@ -6894,17 +6932,19 @@ body {
 }
 
 .end-lunch-button:hover:not(:disabled) {
-  background: var(--palette-red-deep);
-  box-shadow: 0 7px 0 var(--palette-gold);
+  background: color-mix(in srgb, var(--palette-black) 84%, var(--palette-silver));
+  box-shadow: 0 7px 0 var(--palette-red);
   transform: translateY(-2px);
 }
 
 .end-lunch-button:active:not(:disabled) {
-  box-shadow: 0 2px 0 var(--palette-gold);
+  box-shadow: 0 2px 0 var(--palette-red);
   transform: translateY(3px);
 }
 
 .end-lunch-button:focus-visible,
+.end-lunch-cancel-button:focus-visible,
+.end-lunch-confirm-button:focus-visible,
 .lunch-end-ceremony__close:focus-visible {
   outline: 4px solid var(--focus);
   outline-offset: 4px;
@@ -6916,6 +6956,44 @@ body {
   box-shadow: 0 3px 0 var(--palette-silver);
   color: color-mix(in srgb, var(--palette-black) 52%, var(--palette-white));
   cursor: not-allowed;
+}
+
+.end-lunch-cancel-button,
+.end-lunch-confirm-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 15px;
+  border: 2px solid var(--palette-black);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: var(--font-round);
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.end-lunch-cancel-button {
+  background: var(--palette-white);
+  color: var(--palette-black);
+}
+
+.end-lunch-confirm-button {
+  background: var(--palette-red-deep);
+  color: var(--palette-white);
+}
+
+.end-lunch-cancel-button:hover {
+  background: var(--palette-silver-soft);
+}
+
+.end-lunch-confirm-button:hover:not(:disabled) {
+  background: var(--palette-red);
+}
+
+.end-lunch-confirm-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .lunch-end-ceremony {
@@ -7222,7 +7300,7 @@ body {
 
   .teacher-content {
     width: min(100% - 20px, 1120px);
-    padding: 22px 0 max(96px, calc(72px + env(safe-area-inset-bottom)));
+    padding: 22px 0 max(210px, calc(190px + env(safe-area-inset-bottom)));
   }
 
   .lunch-group-switcher {
@@ -7277,10 +7355,6 @@ body {
     border-radius: 22px;
   }
 
-  .award-panel__final-actions {
-    grid-template-columns: 1fr;
-  }
-
   .teacher-class-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
@@ -7315,11 +7389,53 @@ body {
   }
 
   .award-dock {
-    bottom: max(8px, env(safe-area-inset-bottom));
-    gap: 12px;
-    margin: 16px -5px -5px;
-    padding: 12px;
-    border-radius: 17px;
+    width: calc(100vw - 20px);
+    gap: 8px;
+    margin: 0;
+    padding: 10px;
+    border-radius: 18px;
+  }
+
+  .award-dock__selection {
+    min-height: 0;
+    gap: 6px;
+    padding: 9px;
+  }
+
+  .award-dock__selection strong {
+    font-size: 0.9rem;
+  }
+
+  .award-dock__picks {
+    gap: 6px;
+  }
+
+  .award-dock__picks > span {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+    padding: 3px;
+    border-radius: 12px;
+  }
+
+  .award-dock__picks > span > span {
+    width: 32px;
+    height: 32px;
+  }
+
+  .award-dock__actions {
+    grid-template-columns: minmax(0, 1.35fr) minmax(116px, 0.65fr);
+    gap: 7px;
+  }
+
+  .award-dock__actions > button {
+    min-height: 52px;
+    padding-inline: 10px;
+    font-size: 0.82rem;
+  }
+
+  .award-dock__confirm {
+    padding: 13px;
   }
 
   .classroom-settings,

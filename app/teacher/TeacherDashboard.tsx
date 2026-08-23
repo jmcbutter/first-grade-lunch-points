@@ -715,6 +715,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [isAwarding, setIsAwarding] = useState(false);
   const [isUndoing, setIsUndoing] = useState(false);
   const [isEndingLunch, setIsEndingLunch] = useState(false);
+  const [isConfirmingEndLunch, setIsConfirmingEndLunch] = useState(false);
   const [isSwitchingLunchGroup, setIsSwitchingLunchGroup] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
@@ -726,6 +727,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [celebration, setCelebration] = useState<LunchClass[]>([]);
   const celebrationTimer = useRef<number | null>(null);
   const activeLunchGroupIdRef = useRef<number>(DEFAULT_LUNCH_GROUP_ID);
+  const endLunchCancelButton = useRef<HTMLButtonElement | null>(null);
   const resetCancelButton = useRef<HTMLButtonElement | null>(null);
   const resetAllCancelButton = useRef<HTMLButtonElement | null>(null);
 
@@ -790,6 +792,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
         setSelectedIds(new Set());
         setCelebration([]);
         setLastAwardBatchId(null);
+        setIsConfirmingEndLunch(false);
         setIsConfirmingReset(false);
       } else {
         const activeClassIds = new Set(activeClasses.map((classroom) => classroom.id));
@@ -844,6 +847,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   );
 
   useEffect(() => {
+    if (isConfirmingEndLunch) endLunchCancelButton.current?.focus();
+  }, [isConfirmingEndLunch]);
+
+  useEffect(() => {
     if (isConfirmingReset) resetCancelButton.current?.focus();
   }, [isConfirmingReset]);
 
@@ -887,6 +894,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       setSelectedIds(new Set());
       setCelebration([]);
       setLastAwardBatchId(null);
+      setIsConfirmingEndLunch(false);
       setIsConfirmingReset(false);
       setActiveLunchGroupId(lunchGroupId);
       announceLunchStarsChange("lunch-group-changed");
@@ -1087,6 +1095,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
         .filter((classroom) => winnerIds.includes(classroom.id))
         .map((classroom) => classroom.name);
       announceLunchStarsChange("lunch-ended", winnerIds);
+      setIsConfirmingEndLunch(false);
       setMessage(
         winnerNames.length > 0
           ? `End Lunch started for ${winnerNames.join(" and ")}!`
@@ -1197,22 +1206,61 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 <small>Tap one or more teachers to choose them.</small>
               )}
             </div>
-            <button
-              className="award-button"
-              type="button"
-              onClick={awardStars}
-              disabled={selectedIds.size === 0 || isAwarding}
-            >
-              <span aria-hidden="true">⭐</span>
-              {isAwarding
-                ? "Sending stars…"
-                : selectedIds.size > 1
-                  ? `Give 1 star to each`
-                  : "Give 1 star"}
+            <div className="award-dock__actions">
+              <button
+                className="award-button"
+                type="button"
+                onClick={awardStars}
+                disabled={selectedIds.size === 0 || isAwarding}
+              >
+                <span aria-hidden="true">⭐</span>
+                {isAwarding
+                  ? "Sending stars…"
+                  : selectedIds.size > 1
+                    ? `Give 1 star to each`
+                    : "Give 1 star"}
               </button>
+              <button
+                className="end-lunch-button"
+                type="button"
+                onClick={() => setIsConfirmingEndLunch(true)}
+                disabled={todayTotal === 0 || isEndingLunch}
+              >
+                <span aria-hidden="true">🏁</span>
+                {isEndingLunch ? "Starting finale…" : "End Lunch"}
+              </button>
+            </div>
+            {isConfirmingEndLunch ? (
+              <div
+                className="award-dock__confirm"
+                role="group"
+                aria-label="Confirm End Lunch"
+              >
+                <strong>Ready to end lunch?</strong>
+                <p>This starts the winner celebration on the kid board.</p>
+                <div>
+                  <button
+                    className="end-lunch-cancel-button"
+                    type="button"
+                    onClick={() => setIsConfirmingEndLunch(false)}
+                    ref={endLunchCancelButton}
+                  >
+                    Not yet
+                  </button>
+                  <button
+                    className="end-lunch-confirm-button"
+                    type="button"
+                    onClick={endLunch}
+                    disabled={isEndingLunch}
+                  >
+                    {isEndingLunch ? "Starting finale…" : "Yes, End Lunch"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          <div className="award-panel__final-actions">
+          <div className="award-panel__utility-actions">
             <button
               className="undo-button"
               type="button"
@@ -1220,15 +1268,6 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
               disabled={!lastAwardBatchId || isUndoing}
             >
               {isUndoing ? "Undoing…" : "Undo my last stars"}
-            </button>
-            <button
-              className="end-lunch-button"
-              type="button"
-              onClick={endLunch}
-              disabled={todayTotal === 0 || isEndingLunch}
-            >
-              <span aria-hidden="true">🏁</span>
-              {isEndingLunch ? "Starting finale…" : "End Lunch"}
             </button>
           </div>
         </section>
