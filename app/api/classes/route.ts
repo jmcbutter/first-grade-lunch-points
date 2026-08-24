@@ -7,6 +7,7 @@ import {
   normalizedClassUpdate,
   updateClass,
   validClassId,
+  validLunchGroupId,
 } from "@/lib/server/lunch-stars";
 
 export async function POST(request: Request) {
@@ -15,7 +16,10 @@ export async function POST(request: Request) {
     const body = await readJsonObject(request);
     const name = normalizedClassName(body.name);
     const mascot = normalizedClassMascot(body);
-    return jsonResponse(await createClass(name, mascot), 201);
+    const lunchGroupId = body.lunchGroupId === undefined
+      ? undefined
+      : validLunchGroupId(body.lunchGroupId);
+    return jsonResponse(await createClass(name, mascot, lunchGroupId), 201);
   } catch (error) {
     return routeError(error, "create class");
   }

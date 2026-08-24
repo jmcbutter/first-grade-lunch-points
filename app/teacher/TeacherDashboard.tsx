@@ -357,10 +357,12 @@ function nextClassroomName(classes: LunchClass[]) {
 
 function AddClassroomButton({
   classes,
+  lunchGroupId,
   onAdded,
   onSignedOut,
 }: {
   classes: LunchClass[];
+  lunchGroupId: LunchGroup["id"];
   onAdded: (classroomId?: number) => Promise<void>;
   onSignedOut: () => void;
 }) {
@@ -386,7 +388,7 @@ function AddClassroomButton({
       const response = await fetch("/api/classes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, mascot: selectedMascot }),
+        body: JSON.stringify({ name, mascot: selectedMascot, lunchGroupId }),
       });
       if (response.status === 401) {
         onSignedOut();
@@ -695,6 +697,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [activeLunchGroupId, setActiveLunchGroupId] = useState<number>(
     DEFAULT_LUNCH_GROUP_ID,
   );
+  const [kidBoardLunchGroupId, setKidBoardLunchGroupId] = useState<number>(
+    DEFAULT_LUNCH_GROUP_ID,
+  );
   const [bearyThresholds, setBearyThresholds] = useState<BearyThresholds>({
     ...DEFAULT_BEARY_THRESHOLDS,
   });
@@ -710,6 +715,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const [isEndingLunch, setIsEndingLunch] = useState(false);
   const [isConfirmingEndLunch, setIsConfirmingEndLunch] = useState(false);
   const [isSwitchingLunchGroup, setIsSwitchingLunchGroup] = useState(false);
+  const [
+    isSwitchingKidBoardLunchGroup,
+    setIsSwitchingKidBoardLunchGroup,
+  ] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [isResettingAll, setIsResettingAll] = useState(false);
@@ -724,10 +733,14 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const resetCancelButton = useRef<HTMLButtonElement | null>(null);
   const resetAllCancelButton = useRef<HTMLButtonElement | null>(null);
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (
+    lunchGroupId = activeLunchGroupIdRef.current,
+  ) => {
     try {
       const [leaderboardResponse, lunchGroupsResponse] = await Promise.all([
-        fetch("/api/leaderboard", { cache: "no-store" }),
+        fetch(`/api/leaderboard?lunchGroupId=${lunchGroupId}`, {
+          cache: "no-store",
+        }),
         fetch("/api/lunch-groups", { cache: "no-store" }),
       ]);
       if (
@@ -742,6 +755,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       }
       const leaderboard = (await leaderboardResponse.json()) as LeaderboardPayload;
       const lunchGroupSetup = (await lunchGroupsResponse.json()) as {
+        kidBoardLunchGroupId?: number;
         activeLunchGroupId?: number;
         lunchGroups?: LunchGroup[];
       };
@@ -752,11 +766,17 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           ? lunchGroupSetup.lunchGroups
           : LUNCH_GROUPS.map((group) => ({ ...group })),
       );
-      const reportedActiveGroupId = leaderboard.activeLunchGroupId
-        ?? lunchGroupSetup.activeLunchGroupId;
+      const reportedActiveGroupId = leaderboard.activeLunchGroupId;
       const nextActiveGroupId = isLunchGroupId(reportedActiveGroupId)
         ? reportedActiveGroupId
-        : DEFAULT_LUNCH_GROUP_ID;
+        : lunchGroupId;
+      const reportedKidBoardGroupId = lunchGroupSetup.kidBoardLunchGroupId
+        ?? lunchGroupSetup.activeLunchGroupId;
+      setKidBoardLunchGroupId(
+        isLunchGroupId(reportedKidBoardGroupId)
+          ? reportedKidBoardGroupId
+          : DEFAULT_LUNCH_GROUP_ID,
+      );
       if (activeLunchGroupIdRef.current !== nextActiveGroupId) {
         setSelectedIds(new Set());
         setCelebration([]);
@@ -840,6 +860,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const activeLunchGroup = lunchGroups.find(
     (group) => group.id === activeLunchGroupId,
   ) ?? LUNCH_GROUPS[0];
+  const kidBoardLunchGroup = lunchGroups.find(
+    (group) => group.id === kidBoardLunchGroupId,
+  ) ?? LUNCH_GROUPS[0];
 
   async function switchLunchGroup(lunchGroupId: LunchGroup["id"]) {
     if (isSwitchingLunchGroup || lunchGroupId === activeLunchGroupId) return;
@@ -847,31 +870,53 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     setError("");
     setMessage("");
     try {
+      setSelectedIds(new Set());
+      setCelebration([]);
+      setLastAwardBatchId(null);
+      setIsConfirmingEndLunch(false);
+      setIsConfirmingReset(false);
+      setClasses([]);
+      setIsLoading(true);
+      activeLunchGroupIdRef.current = lunchGroupId;
+      setActiveLunchGroupId(lunchGroupId);
+      await loadDashboard(lunchGroupId);
+    } catch {
+      setError("That lunch group could not be opened. Please try again.");
+    } finally {
+      setIsSwitchingLunchGroup(false);
+    }
+  }
+
+  async function switchKidBoardLunchGroup(lunchGroupId: LunchGroup["id"]) {
+    if (
+      isSwitchingKidBoardLunchGroup
+      || lunchGroupId === kidBoardLunchGroupId
+    ) return;
+    setIsSwitchingKidBoardLunchGroup(true);
+    setError("");
+    setMessage("");
+    try {
       const response = await fetch("/api/lunch-groups", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ activeLunchGroupId: lunchGroupId }),
+        body: JSON.stringify({ kidBoardLunchGroupId: lunchGroupId }),
       });
       if (response.status === 401) {
         onSignedOut();
         return;
       }
       if (!response.ok) {
-        setError(await getErrorMessage(response, "That lunch group could not be opened."));
+        setError(await getErrorMessage(response, "The kid board could not be changed."));
         return;
       }
-      setSelectedIds(new Set());
-      setCelebration([]);
-      setLastAwardBatchId(null);
-      setIsConfirmingEndLunch(false);
-      setIsConfirmingReset(false);
-      setActiveLunchGroupId(lunchGroupId);
+      setKidBoardLunchGroupId(lunchGroupId);
       announceLunchStarsChange("lunch-group-changed");
-      await loadDashboard();
+      const lunchGroup = lunchGroups.find((group) => group.id === lunchGroupId);
+      setMessage(`Kid board is now showing ${lunchGroup?.name ?? "that lunch group"}.`);
     } catch {
-      setError("That lunch group could not be opened. Please try again.");
+      setError("The kid board could not be changed. Please try again.");
     } finally {
-      setIsSwitchingLunchGroup(false);
+      setIsSwitchingKidBoardLunchGroup(false);
     }
   }
 
@@ -895,7 +940,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       const response = await fetch("/api/points", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ classIds: [...selectedIds] }),
+        body: JSON.stringify({
+          classIds: [...selectedIds],
+          lunchGroupId: activeLunchGroupId,
+        }),
       });
       if (response.status === 401) {
         onSignedOut();
@@ -969,7 +1017,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       const response = await fetch("/api/points/reset-today", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expectedTotal }),
+        body: JSON.stringify({ expectedTotal, lunchGroupId: activeLunchGroupId }),
       });
       if (response.status === 401) {
         onSignedOut();
@@ -1042,11 +1090,19 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   async function endLunch() {
-    if (isEndingLunch || todayTotal === 0) return;
+    if (
+      isEndingLunch
+      || todayTotal === 0
+      || activeLunchGroupId !== kidBoardLunchGroupId
+    ) return;
     setIsEndingLunch(true);
     setError("");
     try {
-      const response = await fetch("/api/lunch/end", { method: "POST" });
+      const response = await fetch("/api/lunch/end", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lunchGroupId: activeLunchGroupId }),
+      });
       if (response.status === 401) {
         onSignedOut();
         return;
@@ -1068,7 +1124,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       setMessage(
         winnerNames.length > 0
           ? `End Lunch started for ${winnerNames.join(" and ")}!`
-          : "End Lunch started on the kid board!",
+          : `End Lunch started for ${activeLunchGroup.name} on the kid board!`,
       );
     } catch {
       setError("The End Lunch celebration could not start. Please try again.");
@@ -1099,25 +1155,56 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       </header>
 
       <main className="teacher-content">
-        <section className="lunch-group-switcher" aria-labelledby="lunch-group-title">
-          <div>
-            <p className="eyebrow">Now scoring</p>
-            <h2 id="lunch-group-title">{activeLunchGroup.name}</h2>
-            <p>The kid board follows this selection automatically.</p>
+        <section className="lunch-group-switcher" aria-label="Lunch group controls">
+          <div className="lunch-group-switcher__panel">
+            <div>
+              <p className="eyebrow">Now scoring</p>
+              <h2 id="teacher-lunch-group-title">{activeLunchGroup.name}</h2>
+              <p>Teacher only. The kid board stays on {kidBoardLunchGroup.name}.</p>
+            </div>
+            <div
+              className="lunch-group-switcher__choices"
+              role="group"
+              aria-label="Choose the teacher lunch group"
+            >
+              {lunchGroups.map((group) => (
+                <button
+                  className={group.id === activeLunchGroupId ? "is-active" : ""}
+                  type="button"
+                  aria-pressed={group.id === activeLunchGroupId}
+                  disabled={isSwitchingLunchGroup}
+                  onClick={() => void switchLunchGroup(group.id)}
+                  key={group.id}
+                >
+                  {group.name}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="lunch-group-switcher__choices" role="group" aria-label="Choose the active lunch group">
-            {lunchGroups.map((group) => (
-              <button
-                className={group.id === activeLunchGroupId ? "is-active" : ""}
-                type="button"
-                aria-pressed={group.id === activeLunchGroupId}
-                disabled={isSwitchingLunchGroup}
-                onClick={() => void switchLunchGroup(group.id)}
-                key={group.id}
-              >
-                {group.name}
-              </button>
-            ))}
+          <div className="lunch-group-switcher__panel lunch-group-switcher__panel--kid-board">
+            <div>
+              <p className="eyebrow">Kid board showing</p>
+              <h2>{kidBoardLunchGroup.name}</h2>
+              <p>Change the classroom display without leaving the teacher board.</p>
+            </div>
+            <div
+              className="lunch-group-switcher__choices"
+              role="group"
+              aria-label="Choose the kid board lunch group"
+            >
+              {lunchGroups.map((group) => (
+                <button
+                  className={group.id === kidBoardLunchGroupId ? "is-active" : ""}
+                  type="button"
+                  aria-pressed={group.id === kidBoardLunchGroupId}
+                  disabled={isSwitchingKidBoardLunchGroup}
+                  onClick={() => void switchKidBoardLunchGroup(group.id)}
+                  key={group.id}
+                >
+                  {group.name}
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -1186,10 +1273,18 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 className="end-lunch-button"
                 type="button"
                 onClick={() => setIsConfirmingEndLunch(true)}
-                disabled={todayTotal === 0 || isEndingLunch}
+                disabled={
+                  todayTotal === 0
+                  || isEndingLunch
+                  || activeLunchGroupId !== kidBoardLunchGroupId
+                }
               >
                 <span aria-hidden="true">🏁</span>
-                {isEndingLunch ? "Starting finale…" : "End Lunch"}
+                {isEndingLunch
+                  ? "Starting finale…"
+                  : activeLunchGroupId !== kidBoardLunchGroupId
+                    ? `Show ${activeLunchGroup.name} on kid board first`
+                    : "End Lunch"}
               </button>
             </div>
             {isConfirmingEndLunch ? (
@@ -1254,6 +1349,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             </div>
             <AddClassroomButton
               classes={classes}
+              lunchGroupId={activeLunchGroup.id}
               onAdded={async () => {
                 await loadDashboard();
               }}

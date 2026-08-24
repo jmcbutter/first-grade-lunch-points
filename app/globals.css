@@ -2814,7 +2814,7 @@ p {
   }
 }
 
-/* Fixed lunch groups shared by the teacher controls and projector board. */
+/* Independent teacher and kid-board lunch-group controls. */
 .scoreboard-empty {
   display: grid;
   min-height: 560px;
@@ -2843,8 +2843,8 @@ p {
 
 .lunch-group-switcher {
   display: grid;
-  grid-template-columns: minmax(230px, 0.8fr) minmax(420px, 1.2fr);
-  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 24px;
   margin-bottom: 28px;
   padding: 20px 22px;
@@ -2852,6 +2852,18 @@ p {
   border-radius: 24px;
   background: color-mix(in srgb, var(--palette-white) 80%, var(--palette-silver-soft));
   box-shadow: 0 7px 0 rgba(23, 23, 23, 0.08);
+}
+
+.lunch-group-switcher__panel {
+  display: grid;
+  min-width: 0;
+  align-content: space-between;
+  gap: 16px;
+}
+
+.lunch-group-switcher__panel--kid-board {
+  padding-left: 24px;
+  border-left: 2px solid var(--palette-silver);
 }
 
 .lunch-group-switcher h2 {
@@ -2898,6 +2910,11 @@ p {
   color: var(--palette-white);
 }
 
+.lunch-group-switcher__panel--kid-board .lunch-group-switcher__choices button.is-active {
+  background: var(--palette-black);
+  box-shadow: 0 4px 0 var(--palette-red);
+}
+
 .lunch-group-switcher__choices button:disabled {
   cursor: wait;
   opacity: 0.72;
@@ -2919,6 +2936,13 @@ p {
   .lunch-group-switcher {
     grid-template-columns: 1fr;
     gap: 15px;
+  }
+
+  .lunch-group-switcher__panel--kid-board {
+    padding-top: 15px;
+    padding-left: 0;
+    border-top: 2px solid var(--palette-silver);
+    border-left: 0;
   }
 }
 
