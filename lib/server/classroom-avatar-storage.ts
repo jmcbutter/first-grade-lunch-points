@@ -1,7 +1,7 @@
 import {
-  CLASSROOM_AVATAR_LIBRARY_LIMIT,
   CLASSROOM_AVATAR_MAX_BYTES,
   CLASSROOM_AVATAR_MIME_TYPE,
+  CLASSROOM_AVATAR_STORAGE_LIMIT,
 } from "@/app/classroom-avatar";
 
 import { ApiError } from "./api";
@@ -166,30 +166,35 @@ export async function getClassroomAvatarImage(avatarId: string) {
   return { id: avatar.id, mimeType: avatar.mimeType, bytes };
 }
 
-export async function createAndAssignClassroomAvatar(
+export async function replaceClassroomAvatar(
   classId: number,
   bytes: Uint8Array,
 ) {
   const db = await ensureDatabase();
   const [classroom, avatarCount] = await Promise.all([
-    queryOne<{ id: number }>(
+    queryOne<{ id: number; avatarId: string | null }>(
       db,
-      "SELECT id FROM classes WHERE id = ? AND archived_at IS NULL",
+      `SELECT id, avatar_id AS avatarId
+       FROM classes
+       WHERE id = ? AND archived_at IS NULL`,
       [classId],
     ),
     queryOne<{ count: number }>(db, "SELECT COUNT(*) AS count FROM classroom_avatars"),
   ]);
   if (!classroom) throw new ApiError(404, "Class not found.");
-  if (Number(avatarCount?.count ?? 0) >= CLASSROOM_AVATAR_LIBRARY_LIMIT) {
+  if (
+    !classroom.avatarId
+    && Number(avatarCount?.count ?? 0) >= CLASSROOM_AVATAR_STORAGE_LIMIT
+  ) {
     throw new ApiError(
       409,
-      `The avatar library can hold up to ${CLASSROOM_AVATAR_LIBRARY_LIMIT} pictures.`,
+      `Up to ${CLASSROOM_AVATAR_STORAGE_LIMIT} classroom avatars can be stored.`,
     );
   }
 
   const avatarId = crypto.randomUUID();
   const updatedAt = new Date().toISOString();
-  await db.batch([
+  const statements = [
     prepare(
       db,
       `INSERT INTO classroom_avatars
@@ -202,7 +207,21 @@ export async function createAndAssignClassroomAvatar(
       "UPDATE classes SET avatar_id = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL",
       [avatarId, updatedAt, classId],
     ),
-  ]);
+  ];
+  if (classroom.avatarId) {
+    statements.push(
+      prepare(
+        db,
+        `DELETE FROM classroom_avatars
+         WHERE id = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM classes WHERE avatar_id = ?
+           )`,
+        [classroom.avatarId, classroom.avatarId],
+      ),
+    );
+  }
+  await db.batch(statements);
 
   return {
     avatar: { id: avatarId },

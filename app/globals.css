@@ -2220,6 +2220,10 @@ p {
   position: relative;
 }
 
+.classroom-editor__avatar-input {
+  display: none;
+}
+
 .classroom-editor__preview {
   display: grid;
   width: 50px;
@@ -2322,92 +2326,6 @@ p {
   border-color: var(--palette-red-deep);
   background: var(--palette-red-deep);
   color: var(--palette-white);
-}
-
-.class-avatar-popover {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 9px);
-  left: 0;
-  display: grid;
-  width: max-content;
-  max-width: calc(100vw - 48px);
-  max-height: min(340px, 60vh);
-  grid-template-columns: repeat(4, 52px);
-  gap: 7px;
-  padding: 10px;
-  border: 3px solid var(--palette-black);
-  border-radius: 16px;
-  background: var(--palette-white);
-  box-shadow: 6px 7px 0 color-mix(in srgb, var(--palette-black) 28%, transparent);
-  overflow-y: auto;
-}
-
-.class-avatar-popover > button,
-.class-avatar-upload {
-  position: relative;
-  display: grid;
-  width: 52px;
-  height: 52px;
-  place-items: center;
-  padding: 3px;
-  border: 2px solid var(--palette-silver);
-  border-radius: 13px;
-  background: var(--palette-white);
-  cursor: pointer;
-  transition: opacity 140ms ease, filter 140ms ease, transform 140ms ease;
-}
-
-.class-avatar-popover > button:hover,
-.class-avatar-popover > button.is-selected,
-.class-avatar-upload:hover,
-.class-avatar-upload:focus-within {
-  border-color: var(--palette-black);
-  background: var(--palette-gold-soft);
-  box-shadow: 2px 2px 0 var(--palette-black);
-  filter: none;
-  opacity: 1;
-  transform: translateY(-1px);
-}
-
-.class-avatar-popover > button.is-used:not(.is-selected) {
-  filter: grayscale(1);
-  opacity: 0.4;
-}
-
-.class-avatar-upload {
-  color: var(--palette-black);
-  font: 950 1.65rem/1 var(--font-round);
-}
-
-.class-avatar-upload input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.class-avatar-upload.is-uploading {
-  cursor: wait;
-  opacity: 0.65;
-}
-
-.class-avatar-upload.is-uploading input {
-  cursor: wait;
-}
-
-.class-avatar-picker__picture {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  place-items: center;
-  border: 2px solid var(--navy);
-  border-radius: 12px;
-  background: var(--class-color);
-  font-size: 1.45rem;
 }
 
 .classroom-editor__error {
@@ -6851,7 +6769,6 @@ body {
 .today-reset,
 .teacher-class-card,
 .classroom-editor,
-.class-avatar-popover,
 .beary-stage-card {
   background-color: color-mix(in srgb, var(--palette-white) 80%, var(--palette-silver-soft));
 }
@@ -6883,8 +6800,7 @@ body {
 }
 
 .teacher-class-card.is-selected,
-.teacher-class-card.just-awarded,
-.class-avatar-popover > button.is-selected {
+.teacher-class-card.just-awarded {
   border-color: var(--palette-black);
   background: var(--palette-red-soft);
 }
@@ -6952,8 +6868,7 @@ body {
   color: var(--palette-white);
 }
 
-.class-avatar-popover > button:focus-visible,
-.class-avatar-upload:focus-within,
+.classroom-editor__preview:focus-visible,
 .classroom-editor__delete:focus-visible,
 .classroom-editor__delete-confirm button:focus-visible,
 .beary-stage-card input:focus-visible {

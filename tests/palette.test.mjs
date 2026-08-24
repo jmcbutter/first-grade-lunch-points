@@ -151,7 +151,7 @@ test("keyboard focus uses a two-part indicator on ordinary and hidden controls",
 
   const hiddenControlFocus = cssRule(
     palette,
-    ".class-avatar-popover > button:focus-visible,",
+    ".classroom-editor__preview:focus-visible,",
   );
   assert.match(hiddenControlFocus, /beary-stage-card input:focus-visible/);
   assert.match(hiddenControlFocus, /outline:\s*4px solid var\(--focus\)/);
@@ -196,7 +196,6 @@ test("projector and teacher views share the final palette surface and button ove
     ".today-reset",
     ".teacher-class-card",
     ".classroom-editor",
-    ".class-avatar-popover",
   ]) {
     assert.match(teacherSurfaces, new RegExp(selector.replaceAll(".", "\\.")));
   }

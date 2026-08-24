@@ -235,19 +235,6 @@ async function initialize(db: DatabaseBinding) {
   }
 
   await db.batch(
-    DEFAULT_CLASSROOM_AVATARS.map((avatar) => {
-      const bytes = base64Bytes(avatar.base64);
-      return db
-        .prepare(
-          `INSERT OR IGNORE INTO classroom_avatars
-             (id, mime_type, image_data, byte_size)
-           VALUES (?, ?, ?, ?)`,
-        )
-        .bind(avatar.id, avatar.mimeType, bytes, bytes.byteLength);
-    }),
-  );
-
-  await db.batch(
     LUNCH_GROUPS.map((group, index) =>
       db
         .prepare(
@@ -376,8 +363,42 @@ async function initialize(db: DatabaseBinding) {
       .run();
   }
 
+  await db.batch(
+    DEFAULT_CLASSROOM_AVATARS.map((avatar) => {
+      const classId = Object.entries(DEFAULT_CLASSROOM_AVATAR_IDS_BY_CLASS_ID)
+        .find(([, avatarId]) => avatarId === avatar.id)?.[0];
+      if (!classId) throw new Error(`Default avatar ${avatar.id} has no classroom.`);
+
+      const bytes = base64Bytes(avatar.base64);
+      return db
+        .prepare(
+          `INSERT OR IGNORE INTO classroom_avatars
+             (id, mime_type, image_data, byte_size)
+           SELECT ?, ?, ?, ?
+           WHERE NOT EXISTS (
+             SELECT 1 FROM classes WHERE id = ?
+           ) OR EXISTS (
+             SELECT 1
+             FROM classes
+             WHERE id = ?
+               AND archived_at IS NULL
+               AND (avatar_id IS NULL OR avatar_id = ?)
+           )`,
+        )
+        .bind(
+          avatar.id,
+          avatar.mimeType,
+          bytes,
+          bytes.byteLength,
+          Number(classId),
+          Number(classId),
+          avatar.id,
+        );
+    }),
+  );
+
   // The avatar rows must exist before assignments are migrated because avatar_id
-  // is a foreign key. Keep this idempotent for databases upgraded by Wrangler.
+  // is a foreign key. A replaced starter avatar is not re-seeded on a later boot.
   if (hasLegacyAvatarColumn) {
     await db
       .prepare(

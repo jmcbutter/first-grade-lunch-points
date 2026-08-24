@@ -297,10 +297,6 @@ test("shared UI artwork and controls use centered two-axis registration", async 
     /justify-content:\s*center/,
   ]);
   expectCenteredRule(".teacher-class-card__score", [/align-items:\s*center/]);
-  expectCenteredRule(".class-avatar-popover > button,\n.class-avatar-upload", [
-    /display:\s*grid/,
-    /place-items:\s*center/,
-  ]);
   expectCenteredRule(".board-footer", [
     /justify-content:\s*center/,
     /text-align:\s*center/,
@@ -602,7 +598,10 @@ test("persisted D1 teacher-avatar choices render everywhere with an animal fallb
     teacher,
     /teacher-class-card__mascot[\s\S]*<ClassroomAvatar avatarId=\{classroom\.avatarId\} mascot=\{classroom\.mascot\} \/>/,
   );
-  assert.match(teacher, /className="class-avatar-popover"/);
+  assert.match(
+    teacher,
+    /classroom-editor__preview[\s\S]*<ClassroomAvatar avatarId=\{avatarId\} mascot=\{classroom\.mascot\} \/>/,
+  );
   assert.match(
     teacher,
     /teacher-celebration__mascots[\s\S]*celebration\.map\(\(classroom\) =>[\s\S]*<ClassroomAvatar avatarId=\{classroom\.avatarId\} mascot=\{classroom\.mascot\} \/>/,
@@ -617,16 +616,11 @@ test("teacher portal can rename, remove, and change classroom avatars", async ()
   ]);
 
   assert.match(teacher, /function ClassroomEditorRow\(/);
-  assert.match(teacher, /avatarOptions\.map\(\(option\) =>/);
-  assert.match(teacher, /className="class-avatar-popover"/);
-  assert.match(teacher, /role="dialog"/);
-  assert.match(teacher, /aria-haspopup="dialog"/);
-  assert.match(teacher, /<ClassroomAvatar avatarId=\{null\} mascot=\{classroom\.mascot\} \/>/);
-  assert.match(teacher, /item\.avatarId === option\.id/);
-  assert.match(teacher, /choosing it swaps their avatars/);
-  assert.match(teacher, /owner \? " is-used" : ""/);
-  assert.doesNotMatch(teacher, /disabled=\{Boolean\(owner\)\}/);
-  assert.doesNotMatch(teacher, /<small>\{owner|<small>Animal friend/);
+  assert.doesNotMatch(teacher, /avatarOptions|class-avatar-popover|role="dialog"|aria-haspopup="dialog"/);
+  assert.match(teacher, /const avatarInputRef = useRef<HTMLInputElement \| null>\(null\)/);
+  assert.match(teacher, /onClick=\{\(\) => avatarInputRef\.current\?\.click\(\)\}/);
+  assert.match(teacher, /className="classroom-editor__avatar-input"/);
+  assert.match(teacher, /tabIndex=\{-1\}[\s\S]*aria-hidden="true"/);
   assert.match(
     teacher,
     /fetch\(`\/api\/classes\/\$\{classroom\.id\}`,[\s\S]*method: "PATCH"[\s\S]*JSON\.stringify\(update\)/,
@@ -634,13 +628,14 @@ test("teacher portal can rename, remove, and change classroom avatars", async ()
   assert.match(teacher, /onBlur=\{\(\) => void saveName\(\)\}/);
   assert.match(teacher, /result\.updatedClassIds \?\? \[classroom\.id\]/);
   assert.match(teacher, /announceLunchStarsChange\([\s\S]*"class-updated"/);
-  assert.match(teacher, /Classroom pictures swapped\./);
+  assert.doesNotMatch(teacher, /Classroom pictures swapped\.|choosing it swaps their avatars/);
   assert.match(teacher, /prepareClassroomAvatar\(file\)/);
   assert.match(teacher, /fetch\(`\/api\/classes\/\$\{classroom\.id\}\/avatar`/);
   assert.match(teacher, /form\.set\("avatar", avatar, "classroom-avatar\.webp"\)/);
   assert.match(teacher, /accept="image\/png,image\/jpeg,image\/webp"/);
-  assert.match(teacher, /Upload a new avatar for \$\{classroom\.name\}/);
-  assert.match(teacher, /faded avatars are already in use and will swap places when chosen\./);
+  assert.match(teacher, /Change"\} avatar for \$\{classroom\.name\}/);
+  assert.match(teacher, /Click a classroom avatar to upload its replacement\./);
+  assert.match(teacher, /Avatar changed\./);
   assert.match(liveBridge, /"class-updated"/);
   assert.match(teacher, /const \[isConfirmingDelete, setIsConfirmingDelete\] = useState\(false\)/);
   assert.match(teacher, /fetch\(`\/api\/classes\/\$\{classroom\.id\}`,[\s\S]*method: "DELETE"/);
@@ -654,12 +649,8 @@ test("teacher portal can rename, remove, and change classroom avatars", async ()
     styles,
     /\.classroom-editor\s*\{[^}]*min-height:\s*66px[^}]*grid-template-columns:\s*52px minmax\(0, 1fr\) auto/,
   );
-  assert.match(
-    styles,
-    /\.class-avatar-popover\s*\{[^}]*grid-template-columns:\s*repeat\(4, 52px\)/,
-  );
-  assert.match(styles, /\.class-avatar-upload input\s*\{[^}]*opacity:\s*0/);
-  assert.match(styles, /\.class-avatar-popover > button\.is-used:not\(\.is-selected\)\s*\{[^}]*grayscale\(1\)[^}]*opacity:\s*0\.4/);
+  assert.match(styles, /\.classroom-editor__avatar-input\s*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(styles, /\.class-avatar-popover|\.class-avatar-upload|\.class-avatar-picker__picture/);
   assert.match(styles, /\.classroom-editor__delete-confirm\s*\{/);
 });
 

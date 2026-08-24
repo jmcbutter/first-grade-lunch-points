@@ -67,11 +67,11 @@ test("classroom removal archives the roster entry without deleting star history"
   );
   assert.match(
     avatarStorage,
-    /SELECT id FROM classes WHERE id = \? AND archived_at IS NULL/,
+    /SELECT id, avatar_id AS avatarId[\s\S]*WHERE id = \? AND archived_at IS NULL/,
   );
 });
 
-test("teacher avatars are small D1 blobs with protected upload and delivery", async () => {
+test("teacher avatars are small D1 blobs with protected direct replacement and delivery", async () => {
   const [
     schema,
     migration,
@@ -141,6 +141,11 @@ test("teacher avatars are small D1 blobs with protected upload and delivery", as
   assert.match(database, /CREATE TABLE IF NOT EXISTS classroom_avatars/);
   assert.match(database, /DEFAULT_CLASSROOM_AVATARS\.map/);
   assert.match(database, /INSERT OR IGNORE INTO classroom_avatars/);
+  assert.match(
+    database,
+    /WHERE NOT EXISTS \([\s\S]*SELECT 1 FROM classes WHERE id = \?[\s\S]*avatar_id IS NULL OR avatar_id = \?/,
+    "a deleted starter avatar must not be re-seeded after its classroom has a replacement",
+  );
   assert.match(database, /PRAGMA table_info\(classes\)/);
   assert.match(database, /const needsAvatarIdColumn =/);
   assert.match(
@@ -158,32 +163,36 @@ test("teacher avatars are small D1 blobs with protected upload and delivery", as
 
   assert.match(service, /avatar_id AS avatarId/);
   assert.match(service, /avatarId: classroom\.avatarId/);
-  assert.match(service, /const allowedKeys = new Set\(\["name", "avatarId", "lunchGroupId"\]\)/);
-  assert.match(service, /normalizedAvatarId\(body\.avatarId\)/);
-  assert.match(service, /classroomAvatarExists\(avatarId\)/);
-  assert.match(service, /Choose a picture from the avatar library/);
-  assert.match(service, /SELECT id FROM classes WHERE avatar_id = \? AND id != \? AND archived_at IS NULL/);
-  assert.match(
-    service,
-    /UPDATE classes SET avatar_id = NULL, updated_at = \? WHERE id IN \(\?, \?\)/,
-  );
-  assert.match(service, /await db\.batch\(statements\)/);
+  assert.match(service, /const allowedKeys = new Set\(\["name", "lunchGroupId"\]\)/);
+  assert.doesNotMatch(service, /normalizedAvatarId\(body\.avatarId\)/);
+  assert.doesNotMatch(service, /Choose a picture from the avatar library/);
+  assert.doesNotMatch(service, /swappedWithId/);
+  assert.doesNotMatch(service, /listClassroomAvatars/);
 
   assert.match(avatarStorage, /MAX_MULTIPART_BYTES/);
   assert.match(avatarStorage, /request\.body\.getReader\(\)/);
   assert.match(avatarStorage, /avatar\.size > CLASSROOM_AVATAR_MAX_BYTES/);
   assert.match(avatarStorage, /String\.fromCharCode\(\.\.\.bytes\.subarray\(8, 12\)\) === "WEBP"/);
   assert.match(avatarStorage, /\["VP8 ", "VP8L", "VP8X"\]\.includes\(imageChunk\)/);
-  assert.match(avatarStorage, /CLASSROOM_AVATAR_LIBRARY_LIMIT/);
+  assert.match(avatarStorage, /CLASSROOM_AVATAR_STORAGE_LIMIT/);
+  assert.match(avatarStorage, /export async function replaceClassroomAvatar/);
+  assert.match(avatarStorage, /SELECT id, avatar_id AS avatarId/);
+  assert.match(avatarStorage, /!classroom\.avatarId[\s\S]*avatarCount/);
   assert.match(avatarStorage, /crypto\.randomUUID\(\)/);
   assert.match(avatarStorage, /INSERT INTO classroom_avatars/);
   assert.match(avatarStorage, /UPDATE classes SET avatar_id = \?, updated_at = \? WHERE id = \? AND archived_at IS NULL/);
+  assert.match(
+    avatarStorage,
+    /DELETE FROM classroom_avatars[\s\S]*WHERE id = \?[\s\S]*NOT EXISTS \([\s\S]*SELECT 1 FROM classes WHERE avatar_id = \?/,
+  );
+  assert.match(avatarStorage, /await db\.batch\(statements\)/);
   assert.match(avatarListRoute, /await requireTeacher\(request\)/);
   assert.match(avatarImageRoute, /await requireAppAccess\(request\)/);
   assert.match(avatarImageRoute, /private, no-cache/);
   assert.match(avatarImageRoute, /request\.headers\.get\("if-none-match"\) === etag/);
   assert.match(avatarUploadRoute, /await requireTeacher\(request\)/);
   assert.match(avatarUploadRoute, /readClassroomAvatarUpload\(request\)/);
+  assert.match(avatarUploadRoute, /replaceClassroomAvatar\(classId, bytes\)/);
   assert.match(avatarPreparation, /createImageBitmap\(file, \{ imageOrientation: "from-image" \}\)/);
   assert.match(avatarPreparation, /Math\.min\(image\.width, image\.height\)/);
   assert.match(avatarPreparation, /canvas\.toBlob\(resolve, CLASSROOM_AVATAR_MIME_TYPE, quality\)/);

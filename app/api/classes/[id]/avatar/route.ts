@@ -1,8 +1,8 @@
 import { jsonResponse, routeError } from "@/lib/server/api";
 import { requireTeacher } from "@/lib/server/auth";
 import {
-  createAndAssignClassroomAvatar,
   readClassroomAvatarUpload,
+  replaceClassroomAvatar,
 } from "@/lib/server/classroom-avatar-storage";
 import { validClassId } from "@/lib/server/lunch-stars";
 
@@ -17,7 +17,7 @@ export async function POST(request: Request, context: RouteContext) {
     const classId = validClassId(params.id);
     const bytes = await readClassroomAvatarUpload(request);
     return jsonResponse(
-      await createAndAssignClassroomAvatar(classId, bytes),
+      await replaceClassroomAvatar(classId, bytes),
       201,
     );
   } catch (error) {
