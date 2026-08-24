@@ -185,7 +185,11 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
   assert.match(
     styles,
-    /:fullscreen \.projector-stage\s*\{[\s\S]*height:\s*calc\(100vh - 58px\)/,
+    /:fullscreen \.projector-stage\s*\{[^}]*grid-template-rows:\s*auto auto minmax\(0, 1fr\)[^}]*gap:\s*0 10px[^}]*height:\s*calc\(100vh - 58px\)/,
+  );
+  assert.match(
+    styles,
+    /:fullscreen \.projector-stage__main\s*\{[^}]*display:\s*contents/,
   );
   assert.match(
     styles,
@@ -193,11 +197,19 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
   assert.match(
     styles,
-    /:fullscreen \.scoreboard-date\s*\{[^}]*display:\s*block/,
+    /:fullscreen \.scoreboard-date\s*\{[^}]*display:\s*block[^}]*margin:\s*-5px 0 11px/,
   );
   assert.match(
     styles,
-    /:fullscreen \.leaderboard-lane\s*\{[^}]*--tower-height:\s*max\(var\(--tower-min-height, 440px\), calc\(100vh - 300px\)\)/,
+    /:fullscreen \.school-summary\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*2 \/ 4/,
+  );
+  assert.match(
+    styles,
+    /:fullscreen \.vertical-leaderboard\s*\{[^}]*overflow-x:\s*auto[^}]*overflow-y:\s*hidden/,
+  );
+  assert.match(
+    styles,
+    /:fullscreen \.leaderboard-lane\s*\{[^}]*--tower-height:\s*max\(var\(--tower-min-height, 440px\), calc\(100vh - 303px\)\)/,
   );
   assert.match(
     styles,

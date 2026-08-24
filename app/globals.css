@@ -6396,17 +6396,21 @@ p {
 
 :fullscreen .projector-stage {
   grid-template-columns: minmax(0, 1fr) 250px;
-  gap: 10px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0 10px;
   width: min(1460px, calc(100% - 20px));
   height: calc(100vh - 58px);
   margin-bottom: 4px;
 }
 
 :fullscreen .projector-stage__main {
+  display: contents;
   min-height: 0;
 }
 
 :fullscreen .scoreboard-toolbar {
+  grid-column: 1;
+  grid-row: 2;
   flex: 0 0 auto;
   margin-bottom: 8px;
   padding: 5px 8px;
@@ -6415,6 +6419,9 @@ p {
 
 :fullscreen .scoreboard-date {
   display: block;
+  grid-column: 1;
+  grid-row: 1;
+  margin: -5px 0 11px;
 }
 
 :fullscreen .projector-stage .timeframe-tabs button {
@@ -6422,6 +6429,8 @@ p {
 }
 
 :fullscreen .projector-stage .scoreboard {
+  grid-column: 1;
+  grid-row: 3;
   max-height: none;
   min-height: 0;
   flex: 1 1 auto;
@@ -6431,6 +6440,8 @@ p {
 }
 
 :fullscreen .school-summary {
+  grid-column: 2;
+  grid-row: 2 / 4;
   min-height: 0;
   gap: 4px;
   padding: 8px 5px;
@@ -6490,8 +6501,13 @@ p {
 }
 
 :fullscreen .leaderboard-lane {
-  --tower-height: max(var(--tower-min-height, 440px), calc(100vh - 300px));
+  --tower-height: max(var(--tower-min-height, 440px), calc(100vh - 303px));
   grid-template-rows: var(--tower-height) 82px;
+}
+
+:fullscreen .vertical-leaderboard {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* Keep every classroom in one shared-baseline leaderboard on projectors. */
