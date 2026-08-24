@@ -6414,7 +6414,7 @@ p {
 }
 
 :fullscreen .scoreboard-date {
-  display: none;
+  display: block;
 }
 
 :fullscreen .projector-stage .timeframe-tabs button {
@@ -6490,7 +6490,7 @@ p {
 }
 
 :fullscreen .leaderboard-lane {
-  --tower-height: clamp(var(--tower-min-height, 440px), calc(100vh - 315px), 790px);
+  --tower-height: max(var(--tower-min-height, 440px), calc(100vh - 300px));
   grid-template-rows: var(--tower-height) 82px;
 }
 

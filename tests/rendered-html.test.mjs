@@ -193,7 +193,11 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
   assert.match(
     styles,
-    /:fullscreen \.leaderboard-lane\s*\{[\s\S]*--tower-height:\s*clamp\(var\(--tower-min-height, 440px\), calc\(100vh - \d+px\), 790px\)/,
+    /:fullscreen \.scoreboard-date\s*\{[^}]*display:\s*block/,
+  );
+  assert.match(
+    styles,
+    /:fullscreen \.leaderboard-lane\s*\{[^}]*--tower-height:\s*max\(var\(--tower-min-height, 440px\), calc\(100vh - 300px\)\)/,
   );
   assert.match(
     styles,
