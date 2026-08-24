@@ -5224,7 +5224,7 @@ p {
 
 .scoreboard-date {
   min-width: 0;
-  margin: 0 0 6px 17px;
+  margin: -5px 0 11px;
   overflow: visible;
   font-size: 0.68rem;
   white-space: nowrap;
@@ -5581,6 +5581,37 @@ p {
 
   .leaderboard-lane {
     --tower-height: clamp(var(--tower-min-height, 440px), 66svh, 590px);
+  }
+}
+
+@media (min-width: 901px) {
+  .projector-stage {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .projector-stage__main {
+    display: contents;
+  }
+
+  .scoreboard-date {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .scoreboard-toolbar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .projector-stage .scoreboard {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .school-summary {
+    grid-column: 2;
+    grid-row: 2 / 4;
   }
 }
 

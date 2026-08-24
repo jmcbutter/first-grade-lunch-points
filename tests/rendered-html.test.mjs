@@ -168,6 +168,14 @@ test("projector layout keeps every lane on one baseline and adapts for smaller s
   );
   assert.match(
     styles,
+    /\.scoreboard-date\s*\{[^}]*margin:\s*-5px 0 11px/,
+  );
+  assert.match(
+    styles,
+    /@media \(min-width: 901px\)[\s\S]*?\.projector-stage\s*\{[^}]*grid-template-rows:\s*auto auto minmax\(0, 1fr\)[^}]*row-gap:\s*0[^}]*\}[\s\S]*?\.projector-stage__main\s*\{[^}]*display:\s*contents[^}]*\}[\s\S]*?\.school-summary\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*2 \/ 4/,
+  );
+  assert.match(
+    styles,
     /\.brand strong\s*\{[^}]*font-size:\s*clamp\(1\.55rem, 2\.2vw, 1\.9rem\)/,
   );
   assert.match(
