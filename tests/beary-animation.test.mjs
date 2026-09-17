@@ -18,16 +18,17 @@ function javascriptDataUrl(source) {
 }
 
 async function loadBearyAnimation() {
-  const [thresholdSource, stageSource, animationSource] = await Promise.all([
+  const [thresholdSource, poseSource, stageSource, animationSource] = await Promise.all([
     readFile(new URL("../app/beary-thresholds.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/swole-poses.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/beary-stages.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/beary-animation.ts", import.meta.url), "utf8"),
   ]);
   const thresholdUrl = javascriptDataUrl(thresholdSource);
-  const linkedStageSource = stageSource.replaceAll(
-    '"./beary-thresholds"',
-    JSON.stringify(thresholdUrl),
-  );
+  const poseUrl = javascriptDataUrl(poseSource);
+  const linkedStageSource = stageSource
+    .replaceAll('"./beary-thresholds"', JSON.stringify(thresholdUrl))
+    .replaceAll('"./swole-poses"', JSON.stringify(poseUrl));
   const stageUrl = javascriptDataUrl(linkedStageSource);
   const linkedAnimationSource = animationSource
     .replaceAll('"./beary-thresholds"', JSON.stringify(thresholdUrl))
@@ -167,7 +168,7 @@ test("Beary keeps the pre-snack size until the eating animation finishes", async
   );
   assert.match(
     bearcat,
-    /const growth = stageGrowth\(shownStage, shownFigureTotal, thresholds\)/,
+    /const growth = stageGrowth\(shownStage, shownFigureTotal, thresholds, swoleBearyName\)/,
     "the mouth target should stay registered to Beary's pre-snack size during the feed",
   );
   assert.match(
@@ -452,121 +453,37 @@ test("every stage has an in-bounds mouth target that rises with Beary's visible 
   );
 });
 
-test("Swole pose timelines follow the requested transformation and star-award stories", async () => {
+test("every Swole Beary keeps the shared catch-and-throw waypoints", async () => {
   const [{
-    SWOLE_POSE_ASSETS,
+    DEFAULT_SWOLE_BEARY,
+    poseHeadOffsetX,
+    SWOLE_BEARIES,
+    SWOLE_BEARY_ORDER,
+    SWOLE_POSE_NAMES,
     SWOLE_POSE_SCENE_MS,
-    SWOLE_POSE_TIMELINES,
   }, { BEARY_SEQUENCE_TIMING }, styles] = await Promise.all([
     loadSwolePoses(),
     loadBearyAnimation(),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
-  const runtimePoses = [
-    "closed",
-    "open",
-    "power-up",
-    "gulp",
-    "windup",
-    "punch",
-    "throw",
-    "victory",
-  ];
-  const originalActionPoses = ["power-up", "open", "gulp", "windup", "throw", "closed"];
 
   assert.deepEqual(
-    Object.fromEntries(
-      runtimePoses.map((pose) => [pose, SWOLE_POSE_ASSETS[pose]]),
-    ),
-    {
-      closed: {
-        src: "/beary-swole-sprite-closed.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1,
-        registrationOffsetX: 0,
-      },
-      open: {
-        src: "/beary-swole-sprite-open.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1,
-        registrationOffsetX: -10,
-      },
-      "power-up": {
-        src: "/beary-swole-sprite-power-up.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1.1,
-        registrationOffsetX: -5,
-      },
-      gulp: {
-        src: "/beary-swole-sprite-gulp.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1.1,
-        registrationOffsetX: 5,
-      },
-      windup: {
-        src: "/beary-swole-sprite-windup.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1.1,
-        registrationOffsetX: 25,
-      },
-      punch: {
-        src: "/beary-swole-sprite-punch.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1.1,
-        registrationOffsetX: -1,
-      },
-      throw: {
-        src: "/beary-swole-sprite-throw.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1.1,
-        registrationOffsetX: -71,
-      },
-      victory: {
-        src: "/beary-swole-sprite-victory.webp",
-        width: 1536,
-        height: 1536,
-        visualScale: 1.1,
-        registrationOffsetX: -24,
-      },
-    },
-    "the eight-frame runtime manifest should preserve normalized sizes and pose registration",
+    [...SWOLE_BEARY_ORDER],
+    ["classic", "cheer", "band", "football"],
+    "the teacher's picker should offer every costume in a stable order",
   );
-  for (const pose of runtimePoses) {
-    const asset = SWOLE_POSE_ASSETS[pose];
-    const metadata = await sharp(
-      await readFile(new URL(`../public${asset.src}`, import.meta.url)),
-    ).metadata();
-    assert.equal(metadata.width, asset.width, `${pose} should match its declared canvas width`);
-    assert.equal(metadata.height, asset.height, `${pose} should match its declared canvas height`);
-    assert.equal(metadata.hasAlpha, true, `${pose} should retain a transparent background`);
-  }
-  assert.deepEqual(Object.keys(SWOLE_POSE_ASSETS), runtimePoses);
-  assert.deepEqual(SWOLE_POSE_TIMELINES.arrival, [
-    { pose: "power-up", startPercent: 0, endPercent: 45 },
-    { pose: "windup", startPercent: 45, endPercent: 88 },
-    { pose: "closed", startPercent: 88, endPercent: 100 },
-  ]);
-  assert.deepEqual(SWOLE_POSE_TIMELINES.action, [
-    { pose: "power-up", startPercent: 0, endPercent: 33.1 },
-    { pose: "open", startPercent: 33.1, endPercent: 35.5 },
-    { pose: "gulp", startPercent: 35.5, endPercent: 45 },
-    { pose: "windup", startPercent: 45, endPercent: 58 },
-    { pose: "throw", startPercent: 58, endPercent: 81 },
-    { pose: "closed", startPercent: 81, endPercent: 100 },
-  ], "the action should match the first sprite sequence from commit 4fd61e2");
+  assert.equal(
+    DEFAULT_SWOLE_BEARY,
+    "classic",
+    "a school that never opens the picker keeps the Beary it already had",
+  );
+  assert.deepEqual(Object.keys(SWOLE_BEARIES), [...SWOLE_BEARY_ORDER]);
+
   assert.deepEqual(
     SWOLE_POSE_SCENE_MS,
     { arrival: 3100, action: 3800 },
-    "the action should use the original scene duration",
+    "every costume shares the original scene durations",
   );
-
   const arrivalDuration = styles.match(
     /\.swole-screen-scene__figure--arrival\s*\{[^}]*animation:\s*swoleScreenPowerUp\s+([\d.]+)s/,
   );
@@ -579,87 +496,210 @@ test("Swole pose timelines follow the requested transformation and star-award st
   assert.ok(BEARY_SEQUENCE_TIMING.swoleArrivalMs >= SWOLE_POSE_SCENE_MS.arrival);
   assert.ok(BEARY_SEQUENCE_TIMING.swoleActionMs >= SWOLE_POSE_SCENE_MS.action);
 
-  for (const [mode, timeline] of Object.entries(SWOLE_POSE_TIMELINES)) {
-    assert.ok(timeline.length > 0, `${mode} should have at least one pose`);
-    assert.equal(timeline[0].startPercent, 0, `${mode} should begin at zero`);
-    assert.equal(timeline.at(-1).endPercent, 100, `${mode} should fill the scene`);
-    for (const [index, window] of timeline.entries()) {
-      assert.ok(SWOLE_POSE_ASSETS[window.pose], `${mode} should use a known ${window.pose} pose`);
-      assert.ok(window.startPercent >= 0 && window.startPercent < 100);
-      assert.ok(window.endPercent > 0 && window.endPercent <= 100);
-      assert.ok(window.startPercent < window.endPercent, `${window.pose} needs visible time`);
-      if (index > 0) {
-        assert.equal(
-          window.startPercent,
-          timeline[index - 1].endPercent,
-          `${mode} should not flash blank or overlap between poses`,
+  // The roam and star-flight keyframes are shared, so no costume may move the
+  // instant Beary catches a star, swallows it, or lets it go.
+  const starCatchMs = 3700 * 0.34;
+  for (const name of SWOLE_BEARY_ORDER) {
+    const beary = SWOLE_BEARIES[name];
+    assert.equal(beary.name, name);
+    assert.ok(beary.label.length > 0 && beary.description.length > 0, `${name} needs picker copy`);
+    assert.deepEqual(
+      Object.keys(beary.poses),
+      [...SWOLE_POSE_NAMES],
+      `${name} should answer to every shared pose name`,
+    );
+    assert.deepEqual(
+      Object.keys(beary.timelines).sort(),
+      ["action", "arrival"],
+      `${name} needs both scenes`,
+    );
+
+    for (const [mode, timeline] of Object.entries(beary.timelines)) {
+      assert.ok(timeline.length > 0, `${name} ${mode} should have at least one pose`);
+      assert.equal(timeline[0].startPercent, 0, `${name} ${mode} should begin at zero`);
+      assert.equal(timeline.at(-1).endPercent, 100, `${name} ${mode} should fill the scene`);
+      for (const [index, window] of timeline.entries()) {
+        assert.ok(beary.poses[window.pose], `${name} ${mode} uses unknown pose ${window.pose}`);
+        assert.ok(window.startPercent >= 0 && window.startPercent < 100);
+        assert.ok(window.endPercent > 0 && window.endPercent <= 100);
+        assert.ok(
+          window.startPercent < window.endPercent,
+          `${name} ${mode} ${window.pose} needs visible time`,
+        );
+        if (index > 0) {
+          assert.equal(
+            window.startPercent,
+            timeline[index - 1].endPercent,
+            `${name} ${mode} should not flash blank or overlap between poses`,
+          );
+        }
+      }
+
+      // Registration should hold every head on one centre line, or the figure
+      // slides sideways as the frames swap.
+      const offsets = timeline.map(({ pose }) => poseHeadOffsetX(beary.poses[pose]));
+      for (let index = 1; index < offsets.length; index += 1) {
+        assert.ok(
+          Math.abs(offsets[index] - offsets[index - 1]) <= 18,
+          `${name} ${mode} jerks from ${timeline[index - 1].pose} to ${timeline[index].pose}`,
         );
       }
     }
+
+    const openWindow = beary.timelines.action.find(({ pose }) => pose === "open");
+    assert.ok(openWindow, `${name} needs an open-mouth pose for the star catch`);
+    assert.ok(
+      starCatchMs >= SWOLE_POSE_SCENE_MS.action * openWindow.startPercent / 100
+        && starCatchMs <= SWOLE_POSE_SCENE_MS.action * openWindow.endPercent / 100,
+      `${name} should have its mouth open at the shared 1,258 ms catch instant`,
+    );
+
+    const gulpWindow = beary.timelines.action.find(({ pose }) => pose === "gulp");
+    assert.ok(gulpWindow, `${name} needs a swallow pose`);
+    assert.equal(
+      gulpWindow.endPercent,
+      45,
+      `${name} should finish swallowing at the shared catch-anchor waypoint`,
+    );
+
+    const windupWindow = beary.timelines.action.find(({ pose }) => pose === "windup");
+    const throwWindow = beary.timelines.action.find(({ pose }) => pose === "throw");
+    assert.ok(windupWindow && throwWindow, `${name} needs a windup and a throw`);
+    assert.equal(windupWindow.endPercent, throwWindow.startPercent);
+    assert.equal(
+      throwWindow.startPercent,
+      58,
+      `${name} should release the star at the shared throw waypoint`,
+    );
   }
 
-  const measuredPoseCenters = Object.fromEntries(
-    await Promise.all(runtimePoses.map(async (pose) => [
-      pose,
-      await measureSwoleFaceCenterX(SWOLE_POSE_ASSETS[pose]),
-    ])),
+  const classicPoses = SWOLE_BEARIES.classic.poses;
+  assert.deepEqual(
+    Object.fromEntries(
+      SWOLE_POSE_NAMES.map((pose) => [pose, {
+        src: classicPoses[pose].src,
+        visualScale: classicPoses[pose].visualScale,
+        registrationOffsetX: classicPoses[pose].registrationOffsetX,
+      }]),
+    ),
+    {
+      closed: { src: "/beary-swole-sprite-closed.webp", visualScale: 1, registrationOffsetX: 0 },
+      open: { src: "/beary-swole-sprite-open.webp", visualScale: 1, registrationOffsetX: -10 },
+      "power-up": { src: "/beary-swole-sprite-power-up.webp", visualScale: 1.1, registrationOffsetX: -5 },
+      gulp: { src: "/beary-swole-sprite-gulp.webp", visualScale: 1.1, registrationOffsetX: 5 },
+      windup: { src: "/beary-swole-sprite-windup.webp", visualScale: 1.1, registrationOffsetX: 25 },
+      punch: { src: "/beary-swole-sprite-punch.webp", visualScale: 1.1, registrationOffsetX: -1 },
+      throw: { src: "/beary-swole-sprite-throw.webp", visualScale: 1.1, registrationOffsetX: -71 },
+      victory: { src: "/beary-swole-sprite-victory.webp", visualScale: 1.1, registrationOffsetX: -24 },
+    },
+    "the original eight-frame manifest should survive the costume change untouched",
   );
-  for (const [mode, timeline] of Object.entries(SWOLE_POSE_TIMELINES)) {
-    const registeredCenters = timeline.map(({ pose }) =>
-      measuredPoseCenters[pose] + (SWOLE_POSE_ASSETS[pose].registrationOffsetX ?? 0),
+  assert.deepEqual(SWOLE_BEARIES.classic.timelines.arrival, [
+    { pose: "power-up", startPercent: 0, endPercent: 45 },
+    { pose: "windup", startPercent: 45, endPercent: 88 },
+    { pose: "closed", startPercent: 88, endPercent: 100 },
+  ]);
+  assert.deepEqual(SWOLE_BEARIES.classic.timelines.action, [
+    { pose: "power-up", startPercent: 0, endPercent: 33.1 },
+    { pose: "open", startPercent: 33.1, endPercent: 35.5 },
+    { pose: "gulp", startPercent: 35.5, endPercent: 45 },
+    { pose: "windup", startPercent: 45, endPercent: 58 },
+    { pose: "throw", startPercent: 58, endPercent: 81 },
+    { pose: "closed", startPercent: 81, endPercent: 100 },
+  ], "the classic action should match the first sprite sequence from commit 4fd61e2");
+
+  // Cheer is the first costume with its own sprite sheet, so its sequence has to
+  // differ from the classic one rather than just reskinning it.
+  const cheerAction = SWOLE_BEARIES.cheer.timelines.action.map(({ pose }) => pose);
+  const classicAction = SWOLE_BEARIES.classic.timelines.action.map(({ pose }) => pose);
+  assert.notDeepEqual(
+    cheerAction,
+    classicAction,
+    "Cheer should get her own celebration, not the classic one in a new outfit",
+  );
+  assert.deepEqual(cheerAction, [
+    "power-up",
+    "punch",
+    "open",
+    "gulp",
+    "windup",
+    "throw",
+    "victory",
+    "closed",
+  ]);
+  assert.deepEqual(
+    SWOLE_BEARIES.cheer.timelines.arrival.map(({ pose }) => pose),
+    ["closed", "power-up", "punch", "victory", "closed"],
+  );
+  assert.equal(
+    new Set(Object.values(SWOLE_BEARIES.cheer.poses).map(({ src }) => src)).size,
+    5,
+    "Cheer should use all five of her sprites and no others",
+  );
+
+  // Band and Football are still single stills; when their sprites land, only the
+  // manifest should have to change.
+  for (const name of ["band", "football"]) {
+    const sources = new Set(Object.values(SWOLE_BEARIES[name].poses).map(({ src }) => src));
+    assert.equal(sources.size, 1, `${name} is still drawn from one still`);
+    assert.equal(
+      [...sources][0],
+      SWOLE_BEARIES[name].portrait.src,
+      `${name} should reuse the artwork the teacher picked from`,
     );
-    for (let index = 1; index < registeredCenters.length; index += 1) {
+  }
+
+  // Every declared frame must exist on disk at the size and transparency claimed.
+  const declared = new Map();
+  for (const name of SWOLE_BEARY_ORDER) {
+    const beary = SWOLE_BEARIES[name];
+    for (const asset of [
+      ...Object.values(beary.poses),
+      beary.portrait,
+      beary.stageFrames.closed,
+      beary.stageFrames.open,
+    ]) {
+      declared.set(asset.src, asset);
+    }
+  }
+  for (const [src, asset] of declared) {
+    const metadata = await sharp(
+      await readFile(new URL(`../public${src}`, import.meta.url)),
+    ).metadata();
+    assert.equal(metadata.width, asset.width, `${src} should match its declared width`);
+    assert.equal(metadata.height, asset.height, `${src} should match its declared height`);
+    assert.equal(metadata.hasAlpha, true, `${src} should keep a transparent background`);
+    if (asset.headCenterX !== undefined) {
       assert.ok(
-        Math.abs(registeredCenters[index] - registeredCenters[index - 1]) <= 18,
-        `${mode} should not jerk horizontally when switching from ${timeline[index - 1].pose} to ${timeline[index].pose}`,
+        asset.headCenterX > 0 && asset.headCenterX < asset.width,
+        `${src} should declare a head inside its canvas`,
       );
     }
   }
 
+  // The classic sprites are plain enough to measure, which keeps the declared
+  // head centres honest for the one costume that can be checked automatically.
+  for (const pose of SWOLE_POSE_NAMES) {
+    const asset = classicPoses[pose];
+    const measured = await measureSwoleFaceCenterX(asset);
+    assert.ok(
+      Math.abs(measured - asset.headCenterX) <= 2,
+      `classic ${pose} declares headCenterX ${asset.headCenterX} but measures ${measured.toFixed(1)}`,
+    );
+  }
+
   const publicSpriteFiles = (await readdir(new URL("../public/", import.meta.url)))
-    .filter((filename) => /^beary-swole-sprite-[a-z-]+\.webp$/.test(filename))
+    .filter((filename) => /^beary-swole-(sprite-[a-z-]+|cheer-sprite-\d+)\.webp$/.test(filename))
     .sort();
-  const manifestSpriteFiles = Object.values(SWOLE_POSE_ASSETS)
-    .map(({ src }) => src.slice(1))
-    .sort();
+  const manifestSpriteFiles = [...new Set(
+    SWOLE_BEARY_ORDER.flatMap((name) =>
+      Object.values(SWOLE_BEARIES[name].poses).map(({ src }) => src.slice(1)),
+    ),
+  )].filter((filename) => /sprite/.test(filename)).sort();
   assert.deepEqual(
     manifestSpriteFiles,
     publicSpriteFiles,
-    "every production Swole sprite should be declared in the runtime manifest",
-  );
-
-  const arrivalPoses = SWOLE_POSE_TIMELINES.arrival.map(({ pose }) => pose);
-  const actionPoses = SWOLE_POSE_TIMELINES.action.map(({ pose }) => pose);
-  assert.deepEqual(
-    arrivalPoses,
-    ["power-up", "windup", "closed"],
-    "the transformation should power up, wind up, then settle",
-  );
-  assert.deepEqual(
-    actionPoses,
-    originalActionPoses,
-    "a star award should use the first committed sprite story",
-  );
-  assert.equal(actionPoses.includes("punch"), false);
-  assert.equal(actionPoses.includes("victory"), false);
-
-  const starCatchMs = 3700 * 0.34;
-  const openWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "open");
-  assert.ok(openWindow, "the star catch needs the original open-mouth pose");
-  assert.ok(
-    starCatchMs >= SWOLE_POSE_SCENE_MS.action * openWindow.startPercent / 100
-      && starCatchMs <= SWOLE_POSE_SCENE_MS.action * openWindow.endPercent / 100,
-    "the mouth should be open at the shared 1,258 ms catch instant",
-  );
-
-  const windupWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "windup");
-  const throwWindow = SWOLE_POSE_TIMELINES.action.find(({ pose }) => pose === "throw");
-  assert.ok(windupWindow && throwWindow);
-  assert.equal(windupWindow.endPercent, throwWindow.startPercent);
-  assert.equal(
-    throwWindow.startPercent,
-    58,
-    "the throw artwork should take over when Beary reaches the throw waypoint",
+    "every production Swole sprite should be declared in a runtime manifest",
   );
 
   const roamingKeyframes = styles.match(/@keyframes swoleScreenRoam\s*\{([\s\S]*?)\n\}/)?.[1];
@@ -711,7 +751,6 @@ test("Swole pose timelines follow the requested transformation and star-award st
     assert.match(homecoming, /var\(--swole-home-y\)/);
   }
 });
-
 test("Swole pose layers stay decorative and cannot finish the outer roam early", async () => {
   const [bearcat, styles] = await Promise.all([
     readFile(new URL("../app/GroupStarBearcat.tsx", import.meta.url), "utf8"),
@@ -719,15 +758,20 @@ test("Swole pose layers stay decorative and cannot finish the outer roam early",
   ]);
 
   assert.match(bearcat, /from "\.\/swole-poses"/);
-  assert.match(bearcat, /const poseWindows = SWOLE_POSE_TIMELINES\[mode\]/);
+  assert.match(bearcat, /const beary = swoleBeary\(swoleBearyName\)/);
+  assert.match(bearcat, /const poseWindows = beary\.timelines\[mode\]/);
   assert.match(bearcat, /poseWindows\.map\(\(\{ pose, startPercent, endPercent \}, index\) =>/);
-  assert.match(bearcat, /const asset = SWOLE_POSE_ASSETS\[pose\]/);
+  assert.match(bearcat, /const asset = beary\.poses\[pose\]/);
   assert.match(bearcat, /data-swole-pose=\{pose\}/);
   assert.match(bearcat, /src=\{asset\.src\}/);
   assert.match(bearcat, /width=\{asset\.width\}/);
   assert.match(bearcat, /height=\{asset\.height\}/);
   assert.match(bearcat, /"--swole-pose-scale": asset\.visualScale/);
-  assert.match(bearcat, /"--swole-pose-x": `\$\{asset\.registrationOffsetX \/ asset\.width \* 100\}%`/);
+  assert.match(
+    bearcat,
+    /"--swole-pose-x": `\$\{poseRegistrationPercent\(asset\)\}%`/,
+    "the nudge must be scaled by how the frame is contained, not by its raw canvas width",
+  );
   assert.match(
     styles,
     /\.swole-screen-scene__pose\s*\{[^}]*translate:\s*var\(--swole-pose-x, 0\) 0;[^}]*scale:\s*var\(--swole-pose-scale, 1\)/,
@@ -747,8 +791,8 @@ test("Swole pose layers stay decorative and cannot finish the outer roam early",
   assert.match(bearcat, /const spritePreloads = useRef<HTMLImageElement\[]>\(\[\]\)/);
   assert.match(
     bearcat,
-    /useEffect\(\(\) => \{[\s\S]*spritePreloads\.current = Object\.values\(SWOLE_POSE_ASSETS\)\s*\.map\(\(\{ src \}\) => \{[\s\S]*new window\.Image\(\)[\s\S]*sprite\.src = src[\s\S]*return sprite[\s\S]*\}\);[\s\S]*\}, \[\]\);/,
-    "all eight manifest frames should preload once when the scoreboard mounts",
+    /useEffect\(\(\) => \{[\s\S]*spritePreloads\.current = swoleSpriteSources\(swoleBearyName\)\s*\.map\(\(src\) => \{[\s\S]*new window\.Image\(\)[\s\S]*sprite\.src = src[\s\S]*return sprite[\s\S]*\}\);[\s\S]*\}, \[swoleBearyName\]\);/,
+    "the chosen Beary's frames preload on mount, and again only when it changes",
   );
 
   assert.match(bearcat, /if \(event\.target !== event\.currentTarget\) return;/);

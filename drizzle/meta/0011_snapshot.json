@@ -1,0 +1,788 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "98812442-12bb-42e9-8aab-3a0ff03b5c07",
+  "prevId": "993490dd-4a62-439e-aff2-13c33f16bcdf",
+  "tables": {
+    "beary_group_state": {
+      "name": "beary_group_state",
+      "columns": {
+        "lunch_group_id": {
+          "name": "lunch_group_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'baby'"
+        },
+        "day_start": {
+          "name": "day_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day_end": {
+          "name": "day_end",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "beary_group_state_lunch_group_id_lunch_groups_id_fk": {
+          "name": "beary_group_state_lunch_group_id_lunch_groups_id_fk",
+          "tableFrom": "beary_group_state",
+          "tableTo": "lunch_groups",
+          "columnsFrom": [
+            "lunch_group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "beary_group_state_stage_check": {
+          "name": "beary_group_state_stage_check",
+          "value": "\"beary_group_state\".\"stage\" IN ('baby', 'toddler', 'kid', 'teen', 'adult', 'swole')"
+        },
+        "beary_group_state_day_window_check": {
+          "name": "beary_group_state_day_window_check",
+          "value": "\"beary_group_state\".\"day_start\" < \"beary_group_state\".\"day_end\""
+        }
+      }
+    },
+    "beary_settings": {
+      "name": "beary_settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "toddler": {
+          "name": "toddler",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 10
+        },
+        "kid": {
+          "name": "kid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 20
+        },
+        "teen_threshold": {
+          "name": "teen_threshold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 30
+        },
+        "adult": {
+          "name": "adult",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 40
+        },
+        "swole": {
+          "name": "swole",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 50
+        },
+        "daily_drop_limit": {
+          "name": "daily_drop_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "swole_beary": {
+          "name": "swole_beary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'classic'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "beary_settings_singleton_check": {
+          "name": "beary_settings_singleton_check",
+          "value": "\"beary_settings\".\"id\" = 1"
+        },
+        "beary_settings_thresholds_check": {
+          "name": "beary_settings_thresholds_check",
+          "value": "\"beary_settings\".\"toddler\" BETWEEN 1 AND 999\n          AND \"beary_settings\".\"kid\" BETWEEN 1 AND 999\n          AND \"beary_settings\".\"teen_threshold\" BETWEEN 1 AND 999\n          AND \"beary_settings\".\"adult\" BETWEEN 1 AND 999\n          AND \"beary_settings\".\"swole\" BETWEEN 1 AND 999\n          AND \"beary_settings\".\"toddler\" < \"beary_settings\".\"kid\"\n          AND \"beary_settings\".\"kid\" < \"beary_settings\".\"teen_threshold\"\n          AND \"beary_settings\".\"teen_threshold\" < \"beary_settings\".\"adult\"\n          AND \"beary_settings\".\"adult\" < \"beary_settings\".\"swole\""
+        },
+        "beary_settings_daily_drop_limit_check": {
+          "name": "beary_settings_daily_drop_limit_check",
+          "value": "\"beary_settings\".\"daily_drop_limit\" BETWEEN 0 AND 999"
+        },
+        "beary_settings_swole_beary_check": {
+          "name": "beary_settings_swole_beary_check",
+          "value": "\"beary_settings\".\"swole_beary\" IN ('classic', 'cheer', 'band', 'football')"
+        }
+      }
+    },
+    "beary_state": {
+      "name": "beary_state",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'baby'"
+        },
+        "day_start": {
+          "name": "day_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day_end": {
+          "name": "day_end",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "beary_state_singleton_check": {
+          "name": "beary_state_singleton_check",
+          "value": "\"beary_state\".\"id\" = 1"
+        },
+        "beary_state_stage_check": {
+          "name": "beary_state_stage_check",
+          "value": "\"beary_state\".\"stage\" IN ('baby', 'toddler', 'kid', 'teen', 'adult', 'swole')"
+        },
+        "beary_state_day_window_check": {
+          "name": "beary_state_day_window_check",
+          "value": "\"beary_state\".\"day_start\" < \"beary_state\".\"day_end\""
+        }
+      }
+    },
+    "classes": {
+      "name": "classes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mascot": {
+          "name": "mascot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lunch_group_id": {
+          "name": "lunch_group_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "avatar_id": {
+          "name": "avatar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "avatar_key": {
+          "name": "avatar_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "shape": {
+          "name": "shape",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "classes_sort_order_idx": {
+          "name": "classes_sort_order_idx",
+          "columns": [
+            "sort_order"
+          ],
+          "isUnique": true
+        },
+        "classes_lunch_group_sort_idx": {
+          "name": "classes_lunch_group_sort_idx",
+          "columns": [
+            "lunch_group_id",
+            "sort_order"
+          ],
+          "isUnique": false
+        },
+        "classes_avatar_key_idx": {
+          "name": "classes_avatar_key_idx",
+          "columns": [
+            "avatar_key"
+          ],
+          "isUnique": true,
+          "where": "\"classes\".\"avatar_key\" is not null"
+        },
+        "classes_avatar_id_idx": {
+          "name": "classes_avatar_id_idx",
+          "columns": [
+            "avatar_id"
+          ],
+          "isUnique": true,
+          "where": "\"classes\".\"avatar_id\" is not null"
+        }
+      },
+      "foreignKeys": {
+        "classes_avatar_id_classroom_avatars_id_fk": {
+          "name": "classes_avatar_id_classroom_avatars_id_fk",
+          "tableFrom": "classes",
+          "tableTo": "classroom_avatars",
+          "columnsFrom": [
+            "avatar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "classroom_avatars": {
+      "name": "classroom_avatars",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "image_data": {
+          "name": "image_data",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "byte_size": {
+          "name": "byte_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "classroom_avatars_mime_type_check": {
+          "name": "classroom_avatars_mime_type_check",
+          "value": "\"classroom_avatars\".\"mime_type\" = 'image/webp'"
+        },
+        "classroom_avatars_byte_size_check": {
+          "name": "classroom_avatars_byte_size_check",
+          "value": "\"classroom_avatars\".\"byte_size\" BETWEEN 1 AND 262144"
+        }
+      }
+    },
+    "login_attempts": {
+      "name": "login_attempts",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failed_count": {
+          "name": "failed_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "window_started": {
+          "name": "window_started",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "lunch_ceremony": {
+      "name": "lunch_ceremony",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lunch_group_id": {
+          "name": "lunch_group_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "triggered_at": {
+          "name": "triggered_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reveal_at": {
+          "name": "reveal_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "winner_class_ids": {
+          "name": "winner_class_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "lunch_ceremony_singleton_check": {
+          "name": "lunch_ceremony_singleton_check",
+          "value": "\"lunch_ceremony\".\"id\" = 1"
+        },
+        "lunch_ceremony_timing_check": {
+          "name": "lunch_ceremony_timing_check",
+          "value": "\"lunch_ceremony\".\"triggered_at\" < \"lunch_ceremony\".\"reveal_at\" AND \"lunch_ceremony\".\"reveal_at\" < \"lunch_ceremony\".\"ends_at\""
+        }
+      }
+    },
+    "lunch_group_state": {
+      "name": "lunch_group_state",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active_lunch_group_id": {
+          "name": "active_lunch_group_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "lunch_group_state_active_lunch_group_id_lunch_groups_id_fk": {
+          "name": "lunch_group_state_active_lunch_group_id_lunch_groups_id_fk",
+          "tableFrom": "lunch_group_state",
+          "tableTo": "lunch_groups",
+          "columnsFrom": [
+            "active_lunch_group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "lunch_group_state_singleton_check": {
+          "name": "lunch_group_state_singleton_check",
+          "value": "\"lunch_group_state\".\"id\" = 1"
+        }
+      }
+    },
+    "lunch_groups": {
+      "name": "lunch_groups",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "lunch_groups_name_idx": {
+          "name": "lunch_groups_name_idx",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        },
+        "lunch_groups_sort_order_idx": {
+          "name": "lunch_groups_sort_order_idx",
+          "columns": [
+            "sort_order"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "point_batches": {
+      "name": "point_batches",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "point_batches_active_created_at_idx": {
+          "name": "point_batches_active_created_at_idx",
+          "columns": [
+            "undone_at",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "point_events": {
+      "name": "point_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "point_events_batch_class_idx": {
+          "name": "point_events_batch_class_idx",
+          "columns": [
+            "batch_id",
+            "class_id"
+          ],
+          "isUnique": true
+        },
+        "point_events_created_at_idx": {
+          "name": "point_events_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "point_events_active_created_at_idx": {
+          "name": "point_events_active_created_at_idx",
+          "columns": [
+            "undone_at",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "point_events_class_created_at_idx": {
+          "name": "point_events_class_created_at_idx",
+          "columns": [
+            "class_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "point_events_batch_id_point_batches_id_fk": {
+          "name": "point_events_batch_id_point_batches_id_fk",
+          "tableFrom": "point_events",
+          "tableTo": "point_batches",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "point_events_class_id_classes_id_fk": {
+          "name": "point_events_class_id_classes_id_fk",
+          "tableFrom": "point_events",
+          "tableTo": "classes",
+          "columnsFrom": [
+            "class_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

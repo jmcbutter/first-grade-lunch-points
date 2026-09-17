@@ -13,6 +13,7 @@ import {
 } from "./lunch-stars-live";
 import { ClassroomAvatar } from "./ClassroomAvatar";
 import { GroupStarBearcat } from "./GroupStarBearcat";
+import { DEFAULT_SWOLE_BEARY, normalizeSwoleBeary } from "./swole-poses";
 import { STAR_TOWER_MIN_HEIGHT, StarTower } from "./StarTower";
 import {
   DEFAULT_BEARY_DAILY_DROP_LIMIT,
@@ -123,6 +124,7 @@ function parseLeaderboard(value: unknown): LeaderboardPayload | null {
     schoolTotalToday,
     lunchCeremony,
     bearyThresholds: normalizeBearyThresholds(candidate.bearyThresholds),
+    swoleBeary: normalizeSwoleBeary(candidate.swoleBeary),
     bearyProgress: {
       dayStartStage: isBearyStage(progressCandidate?.dayStartStage)
         ? progressCandidate.dayStartStage
@@ -322,6 +324,7 @@ export function LunchStarsBoard() {
     schoolTotalToday: fallbackClasses.reduce((sum, classroom) => sum + classroom.today, 0),
     lunchCeremony: null,
     bearyThresholds: { ...DEFAULT_BEARY_THRESHOLDS },
+    swoleBeary: DEFAULT_SWOLE_BEARY,
     bearyProgress: {
       dayStartStage: "baby",
       earnedStars: 0,
@@ -906,6 +909,7 @@ export function LunchStarsBoard() {
             </div>
           </div>
           <GroupStarBearcat
+            swoleBearyName={payload.swoleBeary}
             progressTotal={bearyProgressTotal(payload)}
             todayTotal={payload.schoolTotalToday}
             thresholds={payload.bearyThresholds}

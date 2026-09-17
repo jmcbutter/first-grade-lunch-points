@@ -22,6 +22,7 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - Beary’s entire sidebar fills with magical star liquid to show exact progress through the current stage before he transforms
 - Beary carries earned stages into the next tracked day; partial sidebar progress starts fresh each day the board is used
 - Protected teacher controls set the five strictly increasing stage totals and an optional daily minimum; missing that minimum drops Beary by exactly one stage
+- Teachers choose which Swole Beary the board shows—Classic, Cheer, Marching Band, or Football—and each one brings its own arrival and star-throwing celebration
 - Six illustrated teacher avatars mapped to the original six classrooms, with animal-picture fallbacks for added rooms
 - Projector controls for full celebrations or a still, highlighted update
 - Keyboard support, screen-reader labels, visible focus, and reduced-motion support
@@ -52,7 +53,34 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
-`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the current avatar ID, one lunch-group assignment, and whether the classroom is archived. Removing a classroom archives it and releases its avatar instead of deleting its historical stars; archived classrooms no longer appear in setup, scoring, leaderboards, or Beary totals. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; replacing a classroom avatar assigns the new blob and deletes the previous one in the same database operation. Avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals and optional daily minimum; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the current avatar ID, one lunch-group assignment, and whether the classroom is archived. Removing a classroom archives it and releases its avatar instead of deleting its historical stars; archived classrooms no longer appear in setup, scoring, leaderboards, or Beary totals. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; replacing a classroom avatar assigns the new blob and deletes the previous one in the same database operation. Avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals, the optional daily minimum, and which Swole Beary the board wears; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+
+## Choosing a Swole Beary
+
+Open **Beary's stages** in the teacher corner and pick a costume under *Which Swole
+Beary shows up?*. The choice is shared by every lunch group, it only changes the last
+stage, and the projected board picks it up within about a second of saving without a
+reload. Classic and Cheer have full sprite sets; Marching Band and Football are drawn
+from a single still until their pose sprites are made, so they move around the screen
+but hold one pose.
+
+### Adding poses to a Beary
+
+Each Beary in `app/swole-poses.ts` answers to the same eight pose names, so the
+full-screen scene, the CSS pose classes, and the shared catch-and-throw waypoints stay
+the same no matter who is on the board. To give Marching Band or Football a real
+sequence, drop normalized WebP sprites in `public/`, then measure them:
+
+```text
+node scripts/measure-swole-art.mjs beary-swole-band-sprite-1.webp
+```
+
+Put the reported `headCenterX` in that Beary's pose entry and set each
+`registrationOffsetX` so every pose's head lands on the same line; the test suite fails
+if consecutive frames in a timeline would jerk sideways. A costume's `timelines` may
+tell its own story, but it has to keep an `open` pose over the star catch, finish
+`gulp` at 45%, and start `throw` at 58%, because the roaming and star-flight keyframes
+in `app/globals.css` are shared.
 
 ## Adding another avatar
 
