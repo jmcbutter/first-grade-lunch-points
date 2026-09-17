@@ -8,14 +8,16 @@ import type { BearyAnimationState } from "./beary-animation";
 import type { BearyThresholds } from "./beary-thresholds";
 import {
   BEARY_STAGE_LABELS,
-  BEARY_STAGE_VISUALS,
   bearyStageProgressFor,
+  bearyStageVisual,
   type BearyStage,
 } from "./beary-stages";
 import {
-  SWOLE_POSE_ASSETS,
+  poseRegistrationPercent,
   SWOLE_POSE_SCENE_MS,
-  SWOLE_POSE_TIMELINES,
+  swoleBeary,
+  swoleSpriteSources,
+  type SwoleBearyName,
   type SwoleScreenMode,
 } from "./swole-poses";
 
@@ -24,6 +26,7 @@ type GroupStarBearcatProps = {
   todayTotal: number;
   thresholds: BearyThresholds;
   presentation: BearyAnimationState;
+  swoleBearyName: SwoleBearyName;
   motionEnabled: boolean;
   onFeedAnimationEnd: (phaseToken: number) => void;
   onFanfareAnimationEnd: (phaseToken: number) => void;
@@ -61,7 +64,7 @@ type SwoleScreenLayout = {
   paths: ThrowPath[];
 };
 
-const BEARY_IMAGE_DIMENSIONS: Record<BearyStage, {
+const BEARY_IMAGE_DIMENSIONS: Record<Exclude<BearyStage, "swole">, {
   closed: { width: number; height: number };
   open: { width: number; height: number };
 }> = {
@@ -70,7 +73,6 @@ const BEARY_IMAGE_DIMENSIONS: Record<BearyStage, {
   kid: { closed: { width: 1208, height: 1302 }, open: { width: 1210, height: 1300 } },
   teen: { closed: { width: 1024, height: 1536 }, open: { width: 1024, height: 1536 } },
   adult: { closed: { width: 1024, height: 1536 }, open: { width: 1024, height: 1536 } },
-  swole: { closed: { width: 1312, height: 1199 }, open: { width: 1305, height: 1205 } },
 };
 
 const subscribeToClient = () => () => undefined;
@@ -79,25 +81,46 @@ function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-function stageGrowth(stage: BearyStage, total: number, thresholds: BearyThresholds) {
+function stageGrowth(
+  stage: BearyStage,
+  total: number,
+  thresholds: BearyThresholds,
+  swoleBearyName: SwoleBearyName,
+) {
   const progress = bearyStageProgressFor(stage, total, thresholds);
-  const visual = BEARY_STAGE_VISUALS[stage];
+  const visual = bearyStageVisual(stage, swoleBearyName);
   return visual.growthStart + (visual.growthEnd - visual.growthStart) * progress.fillRatio;
 }
 
-function figureStyle(stage: BearyStage, total: number, thresholds: BearyThresholds) {
-  const visual = BEARY_STAGE_VISUALS[stage];
+function figureStyle(
+  stage: BearyStage,
+  total: number,
+  thresholds: BearyThresholds,
+  swoleBearyName: SwoleBearyName,
+) {
+  const visual = bearyStageVisual(stage, swoleBearyName);
   return {
-    "--bearcat-figure-growth": stageGrowth(stage, total, thresholds),
+    "--bearcat-figure-growth": stageGrowth(stage, total, thresholds, swoleBearyName),
     "--bearcat-frame-scale": visual.frameScale,
     "--bearcat-figure-x": `${visual.sceneOffsetX}px`,
   } as CSSProperties;
+}
+
+// Only Swole is recostumable, so every other stage keeps its `/beary-<stage>-*` pair.
+function bearyFrames(stage: BearyStage, swoleBearyName: SwoleBearyName) {
+  if (stage === "swole") return swoleBeary(swoleBearyName).stageFrames;
+  const dimensions = BEARY_IMAGE_DIMENSIONS[stage];
+  return {
+    closed: { src: `/beary-${stage}-closed.png`, ...dimensions.closed },
+    open: { src: `/beary-${stage}-open.png`, ...dimensions.open },
+  };
 }
 
 function BearyFigure({
   stage,
   total,
   thresholds,
+  swoleBearyName,
   variant,
   phaseToken,
   onAnimationEnd,
@@ -105,23 +128,24 @@ function BearyFigure({
   stage: BearyStage;
   total: number;
   thresholds: BearyThresholds;
+  swoleBearyName: SwoleBearyName;
   variant: "shown" | "incoming";
   phaseToken: number;
   onAnimationEnd?: (event: AnimationEvent<HTMLSpanElement>) => void;
 }) {
-  const dimensions = BEARY_IMAGE_DIMENSIONS[stage];
+  const frames = bearyFrames(stage, swoleBearyName);
   return (
     <span
       className={`group-star-bearcat__figure group-star-bearcat__figure--${variant}`}
-      style={figureStyle(stage, total, thresholds)}
-      key={`${variant}-${stage}-${phaseToken}`}
+      style={figureStyle(stage, total, thresholds, swoleBearyName)}
+      key={`${variant}-${stage}-${swoleBearyName}-${phaseToken}`}
     >
       <span className="group-star-bearcat__art" onAnimationEnd={onAnimationEnd}>
         <Image
           className="group-star-bearcat__frame group-star-bearcat__frame--closed"
-          src={`/beary-${stage}-closed.png`}
-          width={dimensions.closed.width}
-          height={dimensions.closed.height}
+          src={frames.closed.src}
+          width={frames.closed.width}
+          height={frames.closed.height}
           alt=""
           draggable="false"
           priority
@@ -129,9 +153,9 @@ function BearyFigure({
         />
         <Image
           className="group-star-bearcat__frame group-star-bearcat__frame--open"
-          src={`/beary-${stage}-open.png`}
-          width={dimensions.open.width}
-          height={dimensions.open.height}
+          src={frames.open.src}
+          width={frames.open.width}
+          height={frames.open.height}
           alt=""
           draggable="false"
           priority
@@ -144,17 +168,20 @@ function BearyFigure({
 
 function SwoleScreenFigure({
   mode,
+  swoleBearyName,
   phaseToken,
   layout,
   onAnimationEnd,
 }: {
   mode: SwoleScreenMode;
+  swoleBearyName: SwoleBearyName;
   phaseToken: number;
   layout: SwoleScreenLayout;
   onAnimationEnd: (event: AnimationEvent<HTMLSpanElement>) => void;
 }) {
+  const beary = swoleBeary(swoleBearyName);
   const sceneDuration = SWOLE_POSE_SCENE_MS[mode];
-  const poseWindows = SWOLE_POSE_TIMELINES[mode];
+  const poseWindows = beary.timelines[mode];
   return (
     <span
       className={`swole-screen-scene__figure swole-screen-scene__figure--${mode}`}
@@ -171,14 +198,14 @@ function SwoleScreenFigure({
         "--swole-sweep-right-y": `${layout.sweepRightY}px`,
         "--swole-throw-x": `${layout.throwX}px`,
         "--swole-throw-y": `${layout.throwY}px`,
-        "--bearcat-frame-scale": BEARY_STAGE_VISUALS.swole.frameScale,
+        "--bearcat-frame-scale": beary.visuals.frameScale,
       } as CSSProperties}
       onAnimationEnd={onAnimationEnd}
-      key={`screen-${mode}-${phaseToken}`}
+      key={`screen-${mode}-${swoleBearyName}-${phaseToken}`}
     >
       <span className="swole-screen-scene__art">
         {poseWindows.map(({ pose, startPercent, endPercent }, index) => {
-          const asset = SWOLE_POSE_ASSETS[pose];
+          const asset = beary.poses[pose];
           return (
             <Image
               className={`swole-screen-scene__frame swole-screen-scene__pose swole-screen-scene__pose--${pose}`}
@@ -190,14 +217,14 @@ function SwoleScreenFigure({
                 "--swole-pose-delay": `${sceneDuration * startPercent / 100}ms`,
                 "--swole-pose-duration": `${sceneDuration * (endPercent - startPercent) / 100}ms`,
                 "--swole-pose-scale": asset.visualScale,
-                "--swole-pose-x": `${asset.registrationOffsetX / asset.width * 100}%`,
+                "--swole-pose-x": `${poseRegistrationPercent(asset)}%`,
               } as CSSProperties}
               alt=""
               aria-hidden="true"
               draggable="false"
               priority
               unoptimized
-              key={`${mode}-${pose}-${index}`}
+              key={`${mode}-${swoleBearyName}-${pose}-${index}`}
             />
           );
         })}
@@ -211,6 +238,7 @@ export function GroupStarBearcat({
   todayTotal,
   thresholds,
   presentation,
+  swoleBearyName,
   motionEnabled,
   onFeedAnimationEnd,
   onFanfareAnimationEnd,
@@ -231,8 +259,8 @@ export function GroupStarBearcat({
     ? presentation.completedTotal
     : visualTotal;
   const progress = bearyStageProgressFor(shownStage, visualTotal, thresholds);
-  const shownVisual = BEARY_STAGE_VISUALS[shownStage];
-  const growth = stageGrowth(shownStage, shownFigureTotal, thresholds);
+  const shownVisual = bearyStageVisual(shownStage, swoleBearyName);
+  const growth = stageGrowth(shownStage, shownFigureTotal, thresholds, swoleBearyName);
   const mouthX = shownVisual.mouthOffsetX * growth;
   const mouthY = 280 - shownVisual.mouthDistanceFromBottom * growth;
   const nextStageLabel = progress.nextStage ? BEARY_STAGE_LABELS[progress.nextStage] : null;
@@ -243,15 +271,13 @@ export function GroupStarBearcat({
   const isSwoleAction = presentation.phase === "swole-action";
   const showSwoleScreen = motionEnabled && (isSwoleArrival || isSwoleAction);
   useEffect(() => {
-    if (spritePreloads.current.length > 0) return;
-
-    spritePreloads.current = Object.values(SWOLE_POSE_ASSETS)
-      .map(({ src }) => {
+    spritePreloads.current = swoleSpriteSources(swoleBearyName)
+      .map((src) => {
         const sprite = new window.Image();
         sprite.src = src;
         return sprite;
       });
-  }, []);
+  }, [swoleBearyName]);
 
   useLayoutEffect(() => {
     const stageNode = stageRef.current;
@@ -264,8 +290,13 @@ export function GroupStarBearcat({
       const stageRect = stageNode.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
       const viewportHeight = document.documentElement.clientHeight;
-      const swoleVisual = BEARY_STAGE_VISUALS.swole;
-      const homeScale = stageGrowth("swole", presentation.cycleTargetTotal, thresholds);
+      const swoleVisual = bearyStageVisual("swole", swoleBearyName);
+      const homeScale = stageGrowth(
+        "swole",
+        presentation.cycleTargetTotal,
+        thresholds,
+        swoleBearyName,
+      );
       const homeX = stageRect.left + stageRect.width / 2 + swoleVisual.sceneOffsetX;
       const homeY = stageRect.bottom;
       const screenScale = clamp(
@@ -370,6 +401,7 @@ export function GroupStarBearcat({
     presentation.feedCount,
     presentation.phaseToken,
     showSwoleScreen,
+    swoleBearyName,
     thresholds,
   ]);
 
@@ -407,6 +439,7 @@ export function GroupStarBearcat({
     <div
       className={classes}
       data-beary-stage={shownStage}
+      data-swole-beary={swoleBearyName}
       data-beary-phase={presentation.phase}
       data-beary-token={presentation.phaseToken}
       data-beary-incoming-stage={incomingStage ?? undefined}
@@ -441,6 +474,7 @@ export function GroupStarBearcat({
             stage={shownStage}
             total={shownFigureTotal}
             thresholds={thresholds}
+            swoleBearyName={swoleBearyName}
             variant="shown"
             phaseToken={presentation.phaseToken}
             onAnimationEnd={handleFigureAnimation}
@@ -450,6 +484,7 @@ export function GroupStarBearcat({
               stage={incomingStage}
               total={presentation.cycleTargetTotal}
               thresholds={thresholds}
+              swoleBearyName={swoleBearyName}
               variant="incoming"
               phaseToken={presentation.phaseToken}
               onAnimationEnd={handleFigureAnimation}
@@ -478,6 +513,7 @@ export function GroupStarBearcat({
         <div
           className={`swole-screen-scene swole-screen-scene--${isSwoleArrival ? "arrival" : "action"} ${motionEnabled ? "motion-on" : "motion-off"}`}
           data-swole-screen-mode={isSwoleArrival ? "arrival" : "action"}
+          data-swole-beary={swoleBearyName}
           data-swole-screen-token={presentation.phaseToken}
           aria-hidden="true"
         >
@@ -489,6 +525,7 @@ export function GroupStarBearcat({
           </span>
           <SwoleScreenFigure
             mode={isSwoleArrival ? "arrival" : "action"}
+            swoleBearyName={swoleBearyName}
             phaseToken={presentation.phaseToken}
             layout={swoleLayout}
             onAnimationEnd={handleFigureAnimation}

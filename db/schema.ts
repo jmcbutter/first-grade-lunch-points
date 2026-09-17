@@ -112,6 +112,7 @@ export const bearySettings = sqliteTable(
     adult: integer("adult").notNull().default(40),
     swole: integer("swole").notNull().default(50),
     dailyDropLimit: integer("daily_drop_limit").notNull().default(0),
+    swoleBeary: text("swole_beary").notNull().default("classic"),
     updatedAt: text("updated_at")
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
@@ -133,6 +134,10 @@ export const bearySettings = sqliteTable(
     check(
       "beary_settings_daily_drop_limit_check",
       sql`${table.dailyDropLimit} BETWEEN 0 AND 999`,
+    ),
+    check(
+      "beary_settings_swole_beary_check",
+      sql`${table.swoleBeary} IN ('classic', 'cheer', 'band', 'football')`,
     ),
   ],
 );

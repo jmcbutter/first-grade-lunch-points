@@ -16,6 +16,13 @@ import {
   type BearyStage,
 } from "@/app/beary-stages";
 import {
+  DEFAULT_SWOLE_BEARY,
+  isSwoleBeary,
+  normalizeSwoleBeary,
+  SWOLE_BEARY_ORDER,
+  type SwoleBearyName,
+} from "@/app/swole-poses";
+import {
   LUNCH_CEREMONY_QUESTION_MS,
   LUNCH_CEREMONY_WINNERS_MS,
 } from "@/app/lunch-end-timing";
@@ -68,6 +75,7 @@ interface BearySettingsRow {
   adult: number;
   swole: number;
   dailyDropLimit: number;
+  swoleBeary: string;
   updatedAt?: string;
 }
 
@@ -188,6 +196,10 @@ function dailyDropLimitFromRow(row: BearySettingsRow | null) {
   return validBearyDailyDropLimit(row?.dailyDropLimit)
     ? Number(row?.dailyDropLimit)
     : DEFAULT_BEARY_DAILY_DROP_LIMIT;
+}
+
+function swoleBearyFromRow(row: BearySettingsRow | null): SwoleBearyName {
+  return normalizeSwoleBeary(row?.swoleBeary);
 }
 
 function lunchCeremonyFromRow(row: LunchCeremonyRow | null) {
@@ -363,6 +375,7 @@ export async function getLeaderboard(now = new Date()) {
       db,
       `SELECT toddler, kid, teen_threshold AS teen, adult, swole,
               daily_drop_limit AS dailyDropLimit,
+              swole_beary AS swoleBeary,
               updated_at AS updatedAt
        FROM beary_settings
       WHERE id = 1`,
@@ -412,6 +425,7 @@ export async function getLeaderboard(now = new Date()) {
   );
   const bearyThresholds = thresholdsFromRow(settingsRow);
   const dailyDropLimit = dailyDropLimitFromRow(settingsRow);
+  const swoleBeary = swoleBearyFromRow(settingsRow);
   const bearyDayProgress = await resolveBearyProgress(
     db,
     lunchGroupId,
@@ -441,6 +455,7 @@ export async function getLeaderboard(now = new Date()) {
     schoolTotalToday,
     lunchCeremony: lunchCeremonyFromRow(ceremonyRow),
     bearyThresholds,
+    swoleBeary,
     bearyProgress: {
       dayStartStage: bearyDayProgress.dayStartStage,
       earnedStars: bearyDayProgress.earnedStars,
@@ -501,7 +516,11 @@ export function normalizedBearyThresholds(
 }
 
 export function normalizedBearySettings(body: Record<string, unknown>) {
-  const allowedKeys = new Set<string>([...BEARY_THRESHOLD_KEYS, "dailyDropLimit"]);
+  const allowedKeys = new Set<string>([
+    ...BEARY_THRESHOLD_KEYS,
+    "dailyDropLimit",
+    "swoleBeary",
+  ]);
   if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
     throw new ApiError(400, "Beary settings contain an unsupported field.");
   }
@@ -515,38 +534,54 @@ export function normalizedBearySettings(body: Record<string, unknown>) {
   ) {
     throw new ApiError(400, "The daily stage goal must be a whole number from 0 to 999.");
   }
+  if (
+    Object.prototype.hasOwnProperty.call(body, "swoleBeary")
+    && !isSwoleBeary(body.swoleBeary)
+  ) {
+    throw new ApiError(
+      400,
+      `Choose a Swole Beary from ${SWOLE_BEARY_ORDER.join(", ")}.`,
+    );
+  }
   return {
     thresholds,
     dailyDropLimit: Object.prototype.hasOwnProperty.call(body, "dailyDropLimit")
       ? Number(body.dailyDropLimit)
       : undefined,
+    swoleBeary: isSwoleBeary(body.swoleBeary) ? body.swoleBeary : undefined,
   };
 }
 
 export async function updateBearySettings({
   thresholds,
   dailyDropLimit,
+  swoleBeary,
 }: {
   thresholds: BearyThresholds;
   dailyDropLimit?: number;
+  swoleBeary?: SwoleBearyName;
 }) {
   const db = await ensureDatabase();
   const updatedAt = new Date().toISOString();
-  const current = dailyDropLimit === undefined
+  const current = dailyDropLimit === undefined || swoleBeary === undefined
     ? await queryOne<BearySettingsRow>(
         db,
         `SELECT toddler, kid, teen_threshold AS teen, adult, swole,
-                daily_drop_limit AS dailyDropLimit
+                daily_drop_limit AS dailyDropLimit,
+                swole_beary AS swoleBeary
          FROM beary_settings
          WHERE id = 1`,
       )
     : null;
   const savedDailyDropLimit = dailyDropLimit ?? dailyDropLimitFromRow(current);
+  const savedSwoleBeary = swoleBeary
+    ?? (current ? swoleBearyFromRow(current) : DEFAULT_SWOLE_BEARY);
   const row = await queryOne<BearySettingsRow>(
     db,
     `INSERT INTO beary_settings
-       (id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+       (id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit,
+        swole_beary, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        toddler = excluded.toddler,
        kid = excluded.kid,
@@ -554,9 +589,11 @@ export async function updateBearySettings({
        adult = excluded.adult,
        swole = excluded.swole,
        daily_drop_limit = excluded.daily_drop_limit,
+       swole_beary = excluded.swole_beary,
        updated_at = excluded.updated_at
      RETURNING toddler, kid, teen_threshold AS teen, adult, swole,
                daily_drop_limit AS dailyDropLimit,
+               swole_beary AS swoleBeary,
                updated_at AS updatedAt`,
     [
       thresholds.toddler,
@@ -565,6 +602,7 @@ export async function updateBearySettings({
       thresholds.adult,
       thresholds.swole,
       savedDailyDropLimit,
+      savedSwoleBeary,
       updatedAt,
     ],
   );
@@ -576,6 +614,7 @@ export async function updateBearySettings({
   return {
     bearyThresholds: thresholdsFromRow(row),
     bearyDailyDropLimit: dailyDropLimitFromRow(row),
+    swoleBeary: swoleBearyFromRow(row),
     updatedAt: row.updatedAt ?? updatedAt,
   };
 }

@@ -31,6 +31,13 @@ import {
   type BearyStage,
 } from "../beary-stages";
 import {
+  DEFAULT_SWOLE_BEARY,
+  normalizeSwoleBeary,
+  SWOLE_BEARIES,
+  SWOLE_BEARY_ORDER,
+  type SwoleBearyName,
+} from "../swole-poses";
+import {
   DEFAULT_LUNCH_GROUP_ID,
   isLunchGroupId,
   LUNCH_GROUPS,
@@ -443,6 +450,7 @@ function BearyStageSettings({
   dayStartStage,
   earnedStars,
   dailyDropLimit,
+  swoleBeary,
   onSaved,
   onSignedOut,
 }: {
@@ -450,6 +458,7 @@ function BearyStageSettings({
   dayStartStage: BearyStage;
   earnedStars: number;
   dailyDropLimit: number;
+  swoleBeary: SwoleBearyName;
   onSaved: () => Promise<void>;
   onSignedOut: () => void;
 }) {
@@ -461,6 +470,7 @@ function BearyStageSettings({
     swole: String(thresholds.swole),
   });
   const [dailyDropDraft, setDailyDropDraft] = useState(String(dailyDropLimit));
+  const [swoleBearyDraft, setSwoleBearyDraft] = useState<SwoleBearyName>(swoleBeary);
   const [status, setStatus] = useState("");
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -493,7 +503,8 @@ function BearyStageSettings({
   const preview = bearyStageProgressFrom(dayStartStage, earnedStars, previewThresholds);
   const draftMatchesSaved = BEARY_THRESHOLD_KEYS.every(
     (key) => draft[key] === String(thresholds[key]),
-  ) && dailyDropDraft === String(dailyDropLimit);
+  ) && dailyDropDraft === String(dailyDropLimit)
+    && swoleBearyDraft === swoleBeary;
   const hasChanges = !thresholdError && !dailyDropError && !draftMatchesSaved;
 
   function resetDraft() {
@@ -505,6 +516,7 @@ function BearyStageSettings({
       swole: String(thresholds.swole),
     });
     setDailyDropDraft(String(dailyDropLimit));
+    setSwoleBearyDraft(swoleBeary);
     setStatus("");
     setSaveError("");
   }
@@ -522,6 +534,7 @@ function BearyStageSettings({
         body: JSON.stringify({
           ...parsedDraft,
           dailyDropLimit: parsedDailyDropLimit,
+          swoleBeary: swoleBearyDraft,
         }),
       });
       if (response.status === 401) {
@@ -535,6 +548,7 @@ function BearyStageSettings({
       const result = (await response.json()) as {
         bearyThresholds?: unknown;
         bearyDailyDropLimit?: unknown;
+        swoleBeary?: unknown;
       };
       const savedThresholds = normalizeBearyThresholds(result.bearyThresholds ?? parsedDraft);
       const savedDailyDropLimit = validBearyDailyDropLimit(result.bearyDailyDropLimit)
@@ -548,7 +562,8 @@ function BearyStageSettings({
         swole: String(savedThresholds.swole),
       });
       setDailyDropDraft(String(savedDailyDropLimit));
-      setStatus("Saved! Beary’s growing and daily stage goals are ready.");
+      setSwoleBearyDraft(normalizeSwoleBeary(result.swoleBeary ?? swoleBearyDraft));
+      setStatus("Saved! Beary’s growing, daily stage goals and Swole costume are ready.");
       announceLunchStarsChange("beary-settings-updated");
       await onSaved();
     } catch {
@@ -640,6 +655,48 @@ function BearyStageSettings({
           ))}
         </div>
 
+        <fieldset className="swole-beary-picker">
+          <legend>
+            <strong>Which Swole Beary shows up?</strong>
+            <small>
+              Swole is the last stage. Each one has its own celebration, and the
+              board switches as soon as you save.
+            </small>
+          </legend>
+          <div className="swole-beary-picker__grid">
+            {SWOLE_BEARY_ORDER.map((name) => {
+              const option = SWOLE_BEARIES[name];
+              return (
+                <label
+                  className={`swole-beary-card${swoleBearyDraft === name ? " is-current" : ""}`}
+                  key={name}
+                >
+                  <input
+                    type="radio"
+                    name="swoleBeary"
+                    value={name}
+                    checked={swoleBearyDraft === name}
+                    onChange={() => {
+                      setSwoleBearyDraft(name);
+                      setStatus("");
+                      setSaveError("");
+                    }}
+                  />
+                  <Image
+                    src={option.portrait.src}
+                    width={150}
+                    height={187}
+                    alt=""
+                    unoptimized
+                  />
+                  <strong>{option.label}</strong>
+                  <small>{option.description}</small>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
         <label className="beary-drop-setting" htmlFor="beary-daily-drop-limit">
           <span aria-hidden="true">🛡️</span>
           <span>
@@ -703,6 +760,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     earnedStars: 0,
     dailyDropLimit: DEFAULT_BEARY_DAILY_DROP_LIMIT,
   });
+  const [swoleBeary, setSwoleBeary] = useState<SwoleBearyName>(DEFAULT_SWOLE_BEARY);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isAwarding, setIsAwarding] = useState(false);
@@ -772,6 +830,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       activeLunchGroupIdRef.current = nextActiveGroupId;
       setActiveLunchGroupId(nextActiveGroupId);
       setBearyThresholds(normalizeBearyThresholds(leaderboard.bearyThresholds));
+      setSwoleBeary(normalizeSwoleBeary(leaderboard.swoleBeary));
       setBearyProgress({
         dayStartStage: isBearyStage(leaderboard.bearyProgress?.dayStartStage)
           ? leaderboard.bearyProgress.dayStartStage
@@ -1267,6 +1326,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           dayStartStage={bearyProgress.dayStartStage}
           earnedStars={bearyProgress.earnedStars}
           dailyDropLimit={bearyProgress.dailyDropLimit}
+          swoleBeary={swoleBeary}
           onSaved={loadDashboard}
           onSignedOut={onSignedOut}
         />

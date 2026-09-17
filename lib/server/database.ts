@@ -7,6 +7,7 @@ import {
   DEFAULT_BEARY_DAILY_DROP_LIMIT,
   DEFAULT_BEARY_THRESHOLDS,
 } from "@/app/beary-thresholds";
+import { DEFAULT_SWOLE_BEARY } from "@/app/swole-poses";
 import { getD1 } from "@/db";
 import {
   DEFAULT_CLASSROOM_AVATARS,
@@ -81,6 +82,7 @@ const CREATE_STATEMENTS = [
     adult INTEGER NOT NULL DEFAULT 40,
     swole INTEGER NOT NULL DEFAULT 50,
     daily_drop_limit INTEGER NOT NULL DEFAULT 0,
+    swole_beary TEXT NOT NULL DEFAULT 'classic',
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     CONSTRAINT beary_settings_singleton_check CHECK (id = 1),
     CONSTRAINT beary_settings_thresholds_check CHECK (
@@ -96,6 +98,9 @@ const CREATE_STATEMENTS = [
     ),
     CONSTRAINT beary_settings_daily_drop_limit_check CHECK (
       daily_drop_limit BETWEEN 0 AND 999
+    ),
+    CONSTRAINT beary_settings_swole_beary_check CHECK (
+      swole_beary IN ('classic', 'cheer', 'band', 'football')
     )
   )`,
   `CREATE TABLE IF NOT EXISTS beary_state (
@@ -321,11 +326,23 @@ async function initialize(db: DatabaseBinding) {
       .run();
   }
 
+  const needsSwoleBeary = !(refreshedBearyColumns.results ?? []).some(
+    (column) => column.name === "swole_beary",
+  );
+
+  if (needsSwoleBeary) {
+    await db
+      .prepare(
+        "ALTER TABLE beary_settings ADD COLUMN swole_beary TEXT NOT NULL DEFAULT 'classic' CHECK (swole_beary IN ('classic', 'cheer', 'band', 'football'))",
+      )
+      .run();
+  }
+
   await db
     .prepare(
       `INSERT OR IGNORE INTO beary_settings
-         (id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit)
-       VALUES (1, ?, ?, ?, ?, ?, ?)`,
+         (id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit, swole_beary)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       DEFAULT_BEARY_THRESHOLDS.toddler,
@@ -334,6 +351,7 @@ async function initialize(db: DatabaseBinding) {
       DEFAULT_BEARY_THRESHOLDS.adult,
       DEFAULT_BEARY_THRESHOLDS.swole,
       DEFAULT_BEARY_DAILY_DROP_LIMIT,
+      DEFAULT_SWOLE_BEARY,
     )
     .run();
 

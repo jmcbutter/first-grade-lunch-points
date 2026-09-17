@@ -484,7 +484,7 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   assert.match(bearcat, /const incomingStage = presentation\.incomingStage/);
   assert.match(bearcat, /const progress = bearyStageProgressFor\(shownStage, visualTotal, thresholds\)/);
   assert.match(bearcat, /const stageLabel = BEARY_STAGE_LABELS\[shownStage\]/);
-  assert.match(bearcat, /const visual = BEARY_STAGE_VISUALS\[stage\]/);
+  assert.match(bearcat, /const visual = bearyStageVisual\(stage, swoleBearyName\)/);
   assert.match(bearcat, /visual\.growthStart \+ \(visual\.growthEnd - visual\.growthStart\) \* progress\.fillRatio/);
   assert.match(bearcat, /--bearcat-figure-growth/);
   assert.match(bearcat, /--bearcat-mouth-x/);
@@ -495,10 +495,12 @@ test("the school total advances a centered, topmost, growing and chomping Beary 
   assert.match(bearcat, /const visibleDrops = presentation\.phase === "feeding" \? presentation\.feedCount : 0/);
   assert.match(bearcat, /Array\.from\(\{ length: visibleDrops \}/);
   assert.match(bearcat, /key=\{`\$\{presentation\.phaseToken\}-\$\{index\}`\}/);
-  assert.match(bearcat, /key=\{`\$\{variant\}-\$\{stage\}-\$\{phaseToken\}`\}/);
+  assert.match(bearcat, /key=\{`\$\{variant\}-\$\{stage\}-\$\{swoleBearyName\}-\$\{phaseToken\}`\}/);
   assert.match(bearcat, /import Image from "next\/image"/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-closed\.png`\}/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-open\.png`\}/);
+  assert.match(bearcat, /closed: \{ src: `\/beary-\$\{stage\}-closed\.png`/);
+  assert.match(bearcat, /open: \{ src: `\/beary-\$\{stage\}-open\.png`/);
+  assert.match(bearcat, /src=\{frames\.closed\.src\}/);
+  assert.match(bearcat, /src=\{frames\.open\.src\}/);
   assert.match(bearcat, /group-star-bearcat__frame--closed/);
   assert.match(bearcat, /group-star-bearcat__frame--open/);
   assert.doesNotMatch(bearcat, /group-star-bearcat__meter|role="progressbar"/);

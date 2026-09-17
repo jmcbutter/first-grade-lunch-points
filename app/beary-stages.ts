@@ -2,6 +2,11 @@ import {
   DEFAULT_BEARY_THRESHOLDS,
   type BearyThresholds,
 } from "./beary-thresholds";
+import {
+  DEFAULT_SWOLE_BEARY,
+  swoleBearyVisuals,
+  type SwoleBearyName,
+} from "./swole-poses";
 
 export type BearyStage = "baby" | "toddler" | "kid" | "teen" | "adult" | "swole";
 
@@ -46,6 +51,29 @@ export const BEARY_STAGE_VISUALS: Record<BearyStage, {
 // At the projectile catch keyframe Swole is airborne and leaned into the jump.
 // These measured screen-space offsets keep the star centered on his moving mouth.
 export const SWOLE_CATCH_POSE = { mouthOffsetX: -12, mouthOffsetY: -79 } as const;
+
+export type BearyStageVisual = (typeof BEARY_STAGE_VISUALS)[BearyStage];
+
+/**
+ * Swole is the one stage a teacher can recostume, and each Swole Beary is drawn
+ * on its own canvas, so its size and mouth anchor come from the chosen Beary
+ * rather than the shared stage table.
+ */
+export function bearyStageVisual(
+  stage: BearyStage,
+  swoleBeary: SwoleBearyName = DEFAULT_SWOLE_BEARY,
+): BearyStageVisual {
+  if (stage !== "swole") return BEARY_STAGE_VISUALS[stage];
+  const visuals = swoleBearyVisuals(swoleBeary);
+  return {
+    growthStart: visuals.growth,
+    growthEnd: visuals.growth,
+    frameScale: visuals.frameScale,
+    mouthOffsetX: visuals.mouthOffsetX,
+    mouthDistanceFromBottom: visuals.mouthDistanceFromBottom,
+    sceneOffsetX: visuals.sceneOffsetX,
+  };
+}
 
 export const BEARY_SEQUENCE_TIMING = {
   dropStaggerMs: 95,

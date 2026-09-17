@@ -59,15 +59,16 @@ function javascriptDataUrl(source) {
 }
 
 async function loadStageHelpers() {
-  const [thresholdSource, stageSource] = await Promise.all([
+  const [thresholdSource, poseSource, stageSource] = await Promise.all([
     readFile(new URL("../app/beary-thresholds.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/swole-poses.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/beary-stages.ts", import.meta.url), "utf8"),
   ]);
   const thresholdUrl = javascriptDataUrl(thresholdSource);
-  const linkedStageSource = stageSource.replaceAll(
-    '"./beary-thresholds"',
-    JSON.stringify(thresholdUrl),
-  );
+  const poseUrl = javascriptDataUrl(poseSource);
+  const linkedStageSource = stageSource
+    .replaceAll('"./beary-thresholds"', JSON.stringify(thresholdUrl))
+    .replaceAll('"./swole-poses"', JSON.stringify(poseUrl));
   const [thresholdModule, stageModule] = await Promise.all([
     import(thresholdUrl),
     import(javascriptDataUrl(linkedStageSource)),
@@ -441,7 +442,13 @@ test("Beary goals persist globally while daily progress is isolated by lunch gro
   );
   assert.match(
     database,
-    /INSERT OR IGNORE INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit\)[\s\S]*VALUES \(1, \?, \?, \?, \?, \?, \?\)/,
+    /INSERT OR IGNORE INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit, swole_beary\)[\s\S]*VALUES \(1, \?, \?, \?, \?, \?, \?, \?\)/,
+  );
+  assert.match(database, /const needsSwoleBeary =/);
+  assert.match(
+    database,
+    /ALTER TABLE beary_settings ADD COLUMN swole_beary TEXT NOT NULL DEFAULT 'classic' CHECK \(swole_beary IN \('classic', 'cheer', 'band', 'football'\)\)/,
+    "an existing database gains the costume column without losing its goals",
   );
   assert.match(database, /PRAGMA table_info\(beary_settings\)/);
   assert.match(database, /const needsTeenThreshold =/);
@@ -511,6 +518,8 @@ test("the Beary settings endpoint is teacher-only and validates the exact increa
   const validationUrl = javascriptDataUrl(`
     const BEARY_THRESHOLD_KEYS = ["toddler", "kid", "teen", "adult", "swole"];
     const validBearyDailyDropLimit = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 999;
+    const SWOLE_BEARY_ORDER = ["classic", "cheer", "band", "football"];
+    const isSwoleBeary = (value) => SWOLE_BEARY_ORDER.includes(value);
     class ApiError extends Error {
       constructor(status, message) {
         super(message);
@@ -541,10 +550,12 @@ test("the Beary settings endpoint is teacher-only and validates the exact increa
   assert.deepEqual(normalizedBearySettings(thresholds), {
     thresholds,
     dailyDropLimit: undefined,
+    swoleBeary: undefined,
   });
   assert.deepEqual(normalizedBearySettings({ ...thresholds, dailyDropLimit: 7 }), {
     thresholds,
     dailyDropLimit: 7,
+    swoleBeary: undefined,
   });
   for (const dailyDropLimit of [-1, 1.5, 1000, "5"]) {
     assert.throws(
@@ -553,11 +564,32 @@ test("the Beary settings endpoint is teacher-only and validates the exact increa
     );
   }
 
+  for (const swoleBeary of ["classic", "cheer", "band", "football"]) {
+    assert.deepEqual(normalizedBearySettings({ ...thresholds, swoleBeary }), {
+      thresholds,
+      dailyDropLimit: undefined,
+      swoleBeary,
+    });
+  }
+  for (const swoleBeary of ["", "Cheer", "swole", "baby", 3, null]) {
+    assert.throws(
+      () => normalizedBearySettings({ ...thresholds, swoleBeary }),
+      (error) => error?.status === 400,
+      JSON.stringify(swoleBeary),
+    );
+  }
+
   const updateStart = service.indexOf("export async function updateBearySettings");
   const updateEnd = service.indexOf("export async function updateBearyThresholds", updateStart);
   const update = service.slice(updateStart, updateEnd);
-  assert.match(update, /INSERT INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit, updated_at\)/);
-  assert.match(update, /VALUES \(1, \?, \?, \?, \?, \?, \?, \?\)/);
+  assert.match(update, /INSERT INTO beary_settings[\s\S]*\(id, toddler, kid, teen_threshold, adult, swole, daily_drop_limit,\s*swole_beary, updated_at\)/);
+  assert.match(update, /swole_beary = excluded\.swole_beary/);
+  assert.match(
+    update,
+    /const savedSwoleBeary = swoleBeary\s*\?\? \(current \? swoleBearyFromRow\(current\) : DEFAULT_SWOLE_BEARY\)/,
+    "leaving the costume out of a save keeps the one already on the board",
+  );
+  assert.match(update, /VALUES \(1, \?, \?, \?, \?, \?, \?, \?, \?\)/);
   assert.match(update, /ON CONFLICT\(id\) DO UPDATE SET/);
   assert.match(update, /bearyThresholds: thresholdsFromRow\(row\)/);
   assert.match(update, /bearyDailyDropLimit: dailyDropLimitFromRow\(row\)/);
@@ -594,9 +626,46 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
   assert.match(bearcat, /const progress = bearyStageProgressFor\(shownStage, visualTotal, thresholds\)/);
   assert.match(bearcat, /data-beary-stage=\{shownStage\}/);
   assert.match(bearcat, /data-beary-incoming-stage=\{incomingStage \?\? undefined\}/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-closed\.png`\}/);
-  assert.match(bearcat, /src=\{`\/beary-\$\{stage\}-open\.png`\}/);
+  assert.match(bearcat, /closed: \{ src: `\/beary-\$\{stage\}-closed\.png`/);
+  assert.match(bearcat, /open: \{ src: `\/beary-\$\{stage\}-open\.png`/);
+  assert.match(
+    bearcat,
+    /if \(stage === "swole"\) return swoleBeary\(swoleBearyName\)\.stageFrames/,
+    "only Swole swaps artwork for the chosen costume",
+  );
   assert.match(bearcat, /BEARY_STAGE_LABELS\[shownStage\]/);
+
+  // The chosen costume has to survive the whole round trip: D1 row, leaderboard
+  // payload, projector board, and back into the teacher's picker.
+  assert.match(service, /swole_beary AS swoleBeary/);
+  assert.match(service, /const swoleBeary = swoleBearyFromRow\(settingsRow\)/);
+  assert.match(
+    service,
+    /function swoleBearyFromRow[\s\S]*normalizeSwoleBeary\(row\?\.swoleBeary\)/,
+    "an unknown costume in the database should fall back instead of breaking the board",
+  );
+  assert.match(types, /export type LeaderboardPayload = \{[\s\S]*swoleBeary: SwoleBearyName/);
+  assert.match(board, /swoleBeary: normalizeSwoleBeary\(candidate\.swoleBeary\)/);
+  assert.match(board, /swoleBeary: DEFAULT_SWOLE_BEARY/);
+  assert.match(
+    board,
+    /<GroupStarBearcat[\s\S]*swoleBearyName=\{payload\.swoleBeary\}/,
+    "the projector should dress Beary from the saved setting",
+  );
+  assert.match(teacher, /setSwoleBeary\(normalizeSwoleBeary\(leaderboard\.swoleBeary\)\)/);
+  assert.match(teacher, /swoleBeary: swoleBearyDraft/);
+  assert.match(teacher, /name="swoleBeary"/);
+  assert.match(teacher, /Which Swole Beary shows up\?/);
+  assert.match(
+    teacher,
+    /SWOLE_BEARY_ORDER\.map\(\(name\) => \{[\s\S]*SWOLE_BEARIES\[name\]/,
+    "the picker should list every costume from the shared catalogue",
+  );
+  assert.match(
+    teacher,
+    /&& swoleBearyDraft === swoleBeary/,
+    "switching costume alone should be enough to enable the save button",
+  );
 
   assert.match(live, /"beary-settings-updated"/);
   assert.match(teacher, /fetch\("\/api\/settings\/beary"/);
