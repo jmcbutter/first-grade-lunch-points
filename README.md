@@ -62,7 +62,8 @@ Beary shows up?*. The choice is shared by every lunch group, it only changes the
 stage, and the projected board picks it up within about a second of saving without a
 reload. All four have their own sprite set and their own celebration: Classic punches
 and throws, Cheer runs a tumbling pass, the drummer marches a cadence, and Football
-runs a play.
+runs a play. Between celebrations each one stands at rest on its base still, the same
+picture the picker shows.
 
 ### Adding poses to a Beary
 
@@ -83,9 +84,17 @@ cartwheel pivoting around its head reads as broken. Cheer is the tumbling case, 
 other three anchor on the head. The test suite fails if consecutive frames in a
 timeline would jerk sideways.
 
-A costume's `timelines` may tell its own story, but it has to keep an `open` pose over
-the star catch, finish `gulp` at 45%, and start `throw` at 58%, because the roaming and
-star-flight keyframes in `app/globals.css` are shared. Put the costume's mouth anchor
+A numbered sprite set plays in the order it was drawn — first sprite to last — and then
+settles back onto the base still, which is also what the sidebar shows at rest. The
+tests pin that, so a later edit cannot quietly shuffle a costume's frames.
+
+Two timings are not the costume's to choose, because the star flight is keyed to them:
+the `open` frame has to be on screen for the catch at 33.1%, and `throw` has to start at
+58%. Beary is parked with the star riding his mouth from 33.1% to 45%, so unless a
+costume's frames all carry their mouths in the same spot — Classic's do, being
+face-registered — the `open` frame has to be held across that whole span or the star
+comes loose. Measure the mouth anchor in `visuals` on that `open` frame; at the Swole
+stage the sidebar never feeds, so those numbers only ever place the full-screen catch. Put the costume's mouth anchor
 in `visuals`, measured on the frame the sidebar rests on, and make sure the `open`
 frame carries its mouth about the same distance below its anchor — that is what lands
 the star in the right place.
@@ -93,9 +102,10 @@ the star in the right place.
 Where a costume flies is its own too. The shared keyframes only fix *when* Beary
 reaches the catch, the swallow, and the throw; the four waypoints either side of those
 come from that Beary's `motion.roam`, given as fractions of the viewport so the same
-path plays on a phone and on a cafeteria projector. Classic sweeps the corners, Cheer
-tumbles across the floor before finishing high, the drummer holds a level line, and
-Football works upfield from a three-point stance. `y` is the figure's bottom edge, so a
+path plays on a phone and on a cafeteria projector. Aim the waypoints the way the artwork is drawn
+moving: Cheer's cartwheel carries her right before the flip throws her back left, the
+drummer marches steadily rightward, Football breaks left off the catch and leaps
+up-left to launch it, and Classic still sweeps the corners. `y` is the figure's bottom edge, so a
 costume drawn on a tall canvas needs lower waypoints than Classic to keep its head on
 screen.
 
