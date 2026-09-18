@@ -554,23 +554,33 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
       `${name} should have its mouth open at the shared 1,258 ms catch instant`,
     );
 
-    const gulpWindow = beary.timelines.action.find(({ pose }) => pose === "gulp");
-    assert.ok(gulpWindow, `${name} needs a swallow pose`);
-    assert.equal(
-      gulpWindow.endPercent,
-      45,
-      `${name} should finish swallowing at the shared catch-anchor waypoint`,
-    );
-
-    const windupWindow = beary.timelines.action.find(({ pose }) => pose === "windup");
     const throwWindow = beary.timelines.action.find(({ pose }) => pose === "throw");
-    assert.ok(windupWindow && throwWindow, `${name} needs a windup and a throw`);
-    assert.equal(windupWindow.endPercent, throwWindow.startPercent);
+    assert.ok(throwWindow, `${name} needs a throw`);
     assert.equal(
       throwWindow.startPercent,
       58,
       `${name} should release the star at the shared throw waypoint`,
     );
+
+    // Beary is parked at the catch anchor from 33.1% to 45% with the star
+    // riding his mouth. Classic's frames are all registered on his face, so his
+    // mouth stays put even as they swap; the costumes registered on a head or a
+    // body have to hold one frame across the whole hold instead.
+    if (name !== "classic") {
+      const holding = beary.timelines.action.filter(
+        ({ startPercent, endPercent }) => startPercent < 45 && endPercent > 33.1,
+      );
+      assert.equal(
+        holding.length,
+        1,
+        `${name} swaps frames while the star is riding his mouth`,
+      );
+      assert.equal(holding[0].pose, "open", `${name} should hold its catch frame`);
+      assert.ok(
+        holding[0].startPercent <= 33.1 && holding[0].endPercent >= 45,
+        `${name}'s catch frame should cover the whole hold`,
+      );
+    }
   }
 
   // A costume's flight path has to stay on screen, and it has to differ from the
@@ -622,34 +632,46 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     "the original Swole should still fly exactly the path he always has",
   );
 
-  // Football runs a play, so he starts low at the line and works upfield rather
-  // than bouncing between the same two corners.
+  // Each costume's path has to travel the way its artwork is drawn moving.
+  // Football sets low at the line, then breaks left the way sprites 4 and 5 lean.
   const footballRoam = SWOLE_BEARIES.football.motion.roam;
   assert.ok(
-    footballRoam[0].y > footballRoam[1].y
-      && footballRoam[1].y > footballRoam[2].y
-      && footballRoam[2].y > footballRoam[3].y,
-    "Football should rise through the play instead of sweeping level",
+    footballRoam[0].y > footballRoam[1].y && footballRoam[1].y > footballRoam[2].y,
+    "Football should come up off the line rather than sweeping level",
+  );
+  assert.ok(
+    footballRoam[0].x > footballRoam[1].x && footballRoam[1].x > footballRoam[2].x,
+    "Football should break to the left, the way his carry and leap are drawn",
   );
   assert.ok(
     SWOLE_BEARIES.football.motion.arrivalHopPx.every((hop) => hop < 0),
     "Football should leave the ground when he leaps into his arrival",
   );
 
-  // Cheer climbs too, and lands her routine in the air.
+  // Cheer cartwheels to the right, then the flip throws her back to the left.
   const cheerRoam = SWOLE_BEARIES.cheer.motion.roam;
   assert.ok(
+    cheerRoam[1].x > cheerRoam[0].x,
+    "Cheer's cartwheel should carry her to the right",
+  );
+  assert.ok(
+    cheerRoam[2].x < cheerRoam[0].x,
+    "her flip should carry her back to the left",
+  );
+  assert.ok(
     Math.min(cheerRoam[2].y, cheerRoam[3].y) < Math.min(cheerRoam[0].y, cheerRoam[1].y),
-    "Cheer should finish her routine higher than she started it",
+    "and she should finish higher than she started",
   );
 
-  // A marcher holds his line: level pairs and no tilt.
+  // A marcher holds his line and covers ground in one direction.
   const bandRoam = SWOLE_BEARIES.band.motion.roam;
-  assert.equal(bandRoam[0].y, bandRoam[1].y);
-  assert.equal(bandRoam[2].y, bandRoam[3].y);
   assert.ok(
-    bandRoam.every((step) => step.rotate === 0),
-    "the drummer should stay upright",
+    bandRoam[0].x < bandRoam[1].x && bandRoam[1].x < bandRoam[2].x,
+    "the drummer should march steadily to the right",
+  );
+  assert.ok(
+    bandRoam.slice(0, 3).every((step) => Math.abs(step.rotate) <= 8),
+    "the drummer should stay close to upright",
   );
 
   const classicPoses = SWOLE_BEARIES.classic.poses;
@@ -702,7 +724,7 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     );
   }
 
-  const spriteCounts = { classic: 8, cheer: 7, band: 6, football: 6 };
+  const spriteCounts = { classic: 8, cheer: 8, band: 7, football: 7 };
   for (const [name, count] of Object.entries(spriteCounts)) {
     assert.equal(
       new Set(Object.values(SWOLE_BEARIES[name].poses).map(({ src }) => src)).size,
@@ -711,36 +733,66 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     );
   }
 
-  // Cheer runs a tumbling pass: lunge, handstand, land facing front to take the
-  // star, recover, cartwheel, flip it away, and stick the landing.
-  assert.deepEqual(
-    SWOLE_BEARIES.cheer.timelines.action.map(({ pose }) => pose),
-    ["power-up", "punch", "open", "gulp", "windup", "throw", "victory", "closed"],
-  );
-  assert.deepEqual(
-    SWOLE_BEARIES.cheer.timelines.arrival.map(({ pose }) => pose),
-    ["power-up", "punch", "throw", "victory", "closed"],
-  );
+  // Each numbered set plays first sprite to last, then settles on the still the
+  // sidebar rests on. Reordering a costume's frames is the thing most likely to
+  // get lost in a later edit, so it is pinned here rather than described.
+  const spriteNumber = (src) => {
+    const match = src.match(/-sprite-(\d+)\.webp$/u);
+    return match ? Number(match[1]) : null;
+  };
+  for (const name of ["cheer", "band", "football"]) {
+    const beary = SWOLE_BEARIES[name];
+    const rest = beary.stageFrames.closed.src;
+    assert.equal(
+      spriteNumber(rest),
+      null,
+      `${name} should rest on its base still, not on a sprite`,
+    );
+    assert.equal(
+      beary.portrait.src,
+      rest,
+      `${name}'s picker should show the still the board rests on`,
+    );
 
-  assert.deepEqual(
-    SWOLE_BEARIES.band.timelines.action.map(({ pose }) => pose),
-    ["power-up", "punch", "open", "gulp", "windup", "throw", "closed"],
-    "Band should roll, flourish, catch the star overhead, then strike it away",
-  );
-  assert.deepEqual(
-    SWOLE_BEARIES.band.timelines.arrival.map(({ pose }) => pose),
-    ["power-up", "punch", "victory", "closed"],
-  );
+    for (const [mode, timeline] of Object.entries(beary.timelines)) {
+      const frames = timeline.map(({ pose }) => beary.poses[pose].src);
+      assert.equal(
+        frames.at(-1),
+        rest,
+        `${name} ${mode} should settle back onto its base still`,
+      );
+      const numbers = frames.slice(0, -1).map(spriteNumber);
+      assert.ok(
+        numbers.every((n) => n !== null),
+        `${name} ${mode} should play sprites, not the base still, before settling`,
+      );
+      // Consecutive repeats are fine; going backwards is not.
+      for (let i = 1; i < numbers.length; i += 1) {
+        assert.ok(
+          numbers[i] >= numbers[i - 1],
+          `${name} ${mode} plays sprite ${numbers[i]} after ${numbers[i - 1]}`,
+        );
+      }
+      assert.equal(
+        numbers[0],
+        1,
+        `${name} ${mode} should open on its first sprite`,
+      );
+    }
 
-  assert.deepEqual(
-    SWOLE_BEARIES.football.timelines.action.map(({ pose }) => pose),
-    ["power-up", "punch", "open", "gulp", "windup", "throw", "closed"],
-    "Football should snap, break away, secure the star, carry it, then launch it",
-  );
-  assert.deepEqual(
-    SWOLE_BEARIES.football.timelines.arrival.map(({ pose }) => pose),
-    ["power-up", "punch", "victory"],
-  );
+    // The action has to reach the last sprite, or the set's finish never shows.
+    const actionNumbers = beary.timelines.action
+      .map(({ pose }) => spriteNumber(beary.poses[pose].src))
+      .filter((n) => n !== null);
+    const available = Math.max(
+      ...Object.values(beary.poses).map(({ src }) => spriteNumber(src) ?? 0),
+    );
+    assert.equal(
+      Math.max(...actionNumbers),
+      available,
+      `${name}'s celebration should finish on sprite ${available}`,
+    );
+  }
 
   // The picker has to show the artwork the board will actually use, or a
   // teacher chooses one Beary and a different one turns up.
