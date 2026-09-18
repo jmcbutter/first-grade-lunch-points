@@ -6922,6 +6922,7 @@ body {
 .award-panel,
 .classroom-settings,
 .beary-settings,
+.season-settings,
 .today-reset,
 .teacher-class-card,
 .classroom-editor,
@@ -7000,6 +7001,7 @@ body {
 
 .beary-settings__content,
 .classroom-settings__content,
+.season-settings__content,
 .today-reset__content {
   border-color: var(--palette-silver);
 }
@@ -7552,6 +7554,7 @@ body {
 
   .classroom-settings,
   .beary-settings,
+  .season-settings,
   .today-reset {
     scroll-margin-top: 86px;
     border-radius: 18px;
@@ -7559,6 +7562,7 @@ body {
 
   .classroom-settings summary,
   .beary-settings summary,
+  .season-settings summary,
   .today-reset summary {
     min-height: 58px;
     padding: 11px 14px;
@@ -7569,6 +7573,7 @@ body {
   }
 
   .beary-settings__content,
+  .season-settings__content,
   .today-reset__content {
     padding: 14px 12px;
   }
@@ -7641,12 +7646,14 @@ body {
 
   .classroom-settings summary,
   .beary-settings summary,
+  .season-settings summary,
   .today-reset summary {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .classroom-settings summary small,
   .beary-settings summary small,
+  .season-settings summary small,
   .today-reset summary small {
     display: none;
   }
@@ -7679,5 +7686,397 @@ body {
 
   .lunch-end-ceremony__burst {
     display: none;
+  }
+}
+
+/* Seasonal themes: the stage dress a teacher picks for the board.
+   A theme only repaints the wash behind the scoreboard and the decorations
+   drawn on it. Cards, buttons, Beary and every piece of text keep the school
+   palette, so no seasonal choice can change a checked contrast ratio. */
+
+[data-seasonal-theme="everyday"] {
+  --season-wash: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--palette-white) 68%, var(--palette-silver-soft)) 0%,
+    var(--cream) 58%,
+    color-mix(in srgb, var(--palette-silver) 26%, var(--palette-silver-soft)) 100%
+  );
+  --season-glow: var(--palette-gold);
+  --season-glow-alt: var(--palette-red);
+  --season-tint-1: var(--palette-gold);
+  --season-tint-2: var(--palette-red);
+  --season-tint-3: var(--palette-silver);
+  --season-tint-4: var(--palette-black);
+}
+
+[data-seasonal-theme="fall-leaves"] {
+  --season-wash: linear-gradient(180deg, #fdf5e6 0%, #fbe7c9 52%, #f3d8ad 100%);
+  --season-glow: #e8a33d;
+  --season-glow-alt: #c2622a;
+  --season-tint-1: #e0983a;
+  --season-tint-2: #cd6a25;
+  --season-tint-3: #a8471a;
+  --season-tint-4: #7b4a1e;
+}
+
+[data-seasonal-theme="fall-pumpkins"] {
+  --season-wash: linear-gradient(180deg, #fff7e8 0%, #ffeacb 44%, #ecdfba 76%, #d9dcb0 100%);
+  --season-glow: #f0913a;
+  --season-glow-alt: #8c9a4a;
+  --season-tint-1: #ef8c33;
+  --season-tint-2: #d46d26;
+  --season-tint-3: #8c9a4a;
+  --season-tint-4: #6b4a23;
+}
+
+[data-seasonal-theme="fall-foliage"] {
+  --season-wash: linear-gradient(180deg, #fbeed6 0%, #f8e0b4 48%, #f0cf9c 100%);
+  --season-glow: #e0a63a;
+  --season-glow-alt: #9c3b2e;
+  --season-tint-1: #e0a63a;
+  --season-tint-2: #c96a2b;
+  --season-tint-3: #9c3b2e;
+  --season-tint-4: #6f5228;
+}
+
+.board-shell[data-season="fall"] {
+  background:
+    radial-gradient(circle at 10% 8%, color-mix(in srgb, var(--season-glow) 26%, transparent) 0 130px, transparent 131px),
+    radial-gradient(circle at 92% 24%, color-mix(in srgb, var(--season-glow-alt) 20%, transparent) 0 150px, transparent 151px),
+    var(--season-wash);
+}
+
+.teacher-dashboard[data-season="fall"] {
+  background:
+    radial-gradient(circle at 86% 12%, color-mix(in srgb, var(--season-glow) 22%, transparent) 0 150px, transparent 151px),
+    radial-gradient(circle at 10% 84%, color-mix(in srgb, var(--season-glow-alt) 16%, transparent) 0 140px, transparent 141px),
+    var(--season-wash);
+}
+
+.seasonal-decor {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  inset: 0;
+  pointer-events: none;
+}
+
+.seasonal-decor__piece {
+  position: absolute;
+  left: var(--piece-x);
+  width: var(--piece-size);
+  aspect-ratio: 1;
+  opacity: 0.5;
+  transform: translateX(-50%) rotate(var(--piece-rotate));
+}
+
+.seasonal-decor__piece[data-anchor="top"] {
+  top: var(--piece-y);
+}
+
+.seasonal-decor__piece[data-anchor="bottom"] {
+  bottom: var(--piece-y);
+}
+
+/* Treetops read as depth behind the board rather than as objects on it. */
+.seasonal-decor__piece[data-shape="canopy"] {
+  opacity: 0.32;
+}
+
+.seasonal-decor [data-tint="1"],
+.seasonal-drift [data-tint="1"] { color: var(--season-tint-1); }
+.seasonal-decor [data-tint="2"],
+.seasonal-drift [data-tint="2"] { color: var(--season-tint-2); }
+.seasonal-decor [data-tint="3"],
+.seasonal-drift [data-tint="3"] { color: var(--season-tint-3); }
+.seasonal-decor [data-tint="4"],
+.seasonal-drift [data-tint="4"] { color: var(--season-tint-4); }
+
+.seasonal-decor svg,
+.seasonal-drift svg,
+.season-preview svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.seasonal-decor__vein {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 58%, #3f2a14);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Leaves pass in front of the whole board, because the scoreboard fills the
+   middle and a leaf falling behind it would never be seen. One fall is
+   measured against the viewport, which is the projector screen the board is
+   built to fill; a scrolled phone simply sees a shorter drift. */
+.seasonal-drift {
+  position: absolute;
+  z-index: 6;
+  overflow: hidden;
+  inset: 0;
+  pointer-events: none;
+}
+
+.seasonal-drift i {
+  position: absolute;
+  top: -14vmin;
+  left: var(--drift-x);
+  width: var(--drift-size);
+  aspect-ratio: 1;
+  opacity: 0.45;
+  animation: seasonal-leaf-fall var(--drift-duration) linear var(--drift-delay) infinite;
+}
+
+@keyframes seasonal-leaf-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  7% {
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(var(--drift-sway), 56vh, 0) rotate(calc(var(--drift-spin) * 0.5));
+  }
+  92% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--drift-sway) * -1), 114vh, 0) rotate(var(--drift-spin));
+  }
+}
+
+/* Celebrations off freezes every animation on the board, so the drifting
+   leaves are removed outright rather than left hanging in mid-air. */
+.board-shell.motion-off .seasonal-drift {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-drift {
+    display: none;
+  }
+}
+
+.season-settings {
+  margin-top: 16px;
+  overflow: hidden;
+  border: 2px solid var(--palette-silver);
+  border-radius: 22px;
+}
+
+.season-settings summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 12px 20px;
+  cursor: pointer;
+  font-family: var(--font-round);
+  font-weight: 900;
+  list-style: none;
+}
+
+.season-settings summary::-webkit-details-marker {
+  display: none;
+}
+
+.season-settings summary::after {
+  color: var(--muted);
+  content: "+";
+  font-size: 1.3rem;
+}
+
+.season-settings[open] summary::after {
+  content: "−";
+}
+
+.season-settings summary small {
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+}
+
+.season-settings__content {
+  padding: 18px 20px 20px;
+  border-top: 1px solid var(--palette-silver);
+}
+
+.season-settings__content > p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.season-group {
+  padding: 0;
+  border: 0;
+  margin: 0 0 14px;
+}
+
+.season-group legend {
+  padding: 0 0 8px;
+  font-family: var(--font-round);
+  font-size: 0.88rem;
+  font-weight: 900;
+}
+
+.season-group__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.season-theme-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 5px;
+  padding: 11px 11px 12px;
+  border: 2px solid var(--palette-silver);
+  border-radius: 18px;
+  background: var(--palette-white);
+  cursor: pointer;
+}
+
+.season-theme-card strong {
+  font-family: var(--font-round);
+  font-size: 0.85rem;
+}
+
+.season-theme-card small {
+  /* Keeps the last line of the description clear of the radio. */
+  padding-right: 26px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+
+.season-theme-card.is-current {
+  border-color: var(--palette-black);
+  box-shadow: 3px 4px 0 var(--palette-black);
+}
+
+.season-theme-card.is-current::after {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--palette-red-deep);
+  color: var(--palette-white);
+  content: "Showing";
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The card itself is the control, so the radio only needs to stay reachable. */
+.season-theme-card input {
+  position: absolute;
+  bottom: 11px;
+  right: 11px;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--palette-black);
+}
+
+.season-theme-card:has(input:focus-visible) {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px var(--focus-halo);
+}
+
+.season-preview {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 74px;
+  border: 2px solid var(--palette-silver);
+  border-radius: 13px;
+  background: var(--season-wash);
+}
+
+.season-preview > span {
+  position: absolute;
+  aspect-ratio: 1;
+}
+
+.season-preview [data-tint="1"] { color: var(--season-tint-1); }
+.season-preview [data-tint="2"] { color: var(--season-tint-2); }
+.season-preview [data-tint="3"] { color: var(--season-tint-3); }
+.season-preview [data-tint="4"] { color: var(--season-tint-4); }
+
+.season-preview > span:nth-of-type(1) { bottom: 6%; left: 8%; width: 36%; }
+.season-preview > span:nth-of-type(2) { bottom: 16%; left: 40%; width: 24%; }
+.season-preview > span:nth-of-type(3) { bottom: 4%; right: 7%; width: 30%; }
+
+
+.season-preview__star {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: var(--palette-gold);
+  font-size: 1.7rem;
+  transform: translate(-50%, -50%);
+}
+
+.season-settings__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.season-settings__actions > div {
+  flex: 1 1 auto;
+}
+
+.season-settings__actions p {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.season-settings__save {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 2px solid var(--palette-black);
+  border-radius: 14px;
+  background: var(--palette-black);
+  box-shadow: 0 4px 0 var(--palette-gold);
+  color: var(--palette-white);
+  cursor: pointer;
+  font-family: var(--font-round);
+  font-weight: 900;
+}
+
+.season-settings__save:disabled,
+.season-settings__actions .quiet-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 720px) {
+  .season-group__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .season-settings__actions {
+    flex-wrap: wrap;
+  }
+
+  .season-settings__save,
+  .season-settings__actions .quiet-button {
+    min-height: 48px;
   }
 }

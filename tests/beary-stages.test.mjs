@@ -438,7 +438,7 @@ test("Beary goals persist globally while daily progress is isolated by lunch gro
   assert.match(database, /CREATE TABLE IF NOT EXISTS beary_settings/);
   assert.match(
     database,
-    /name IN \('lunch_groups', 'lunch_group_state', 'classroom_avatars', 'classes', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts'\)/,
+    /name IN \('lunch_groups', 'lunch_group_state', 'classroom_avatars', 'classes', 'theme_settings', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts'\)/,
   );
   assert.match(
     database,

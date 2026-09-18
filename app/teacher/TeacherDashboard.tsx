@@ -38,6 +38,15 @@ import {
   type SwoleBearyName,
 } from "../swole-poses";
 import {
+  DEFAULT_SEASONAL_THEME,
+  normalizeSeasonalTheme,
+  SEASON_ORDER,
+  seasonalTheme as seasonalThemeFor,
+  seasonalThemesFor,
+  type SeasonalThemeName,
+} from "../seasonal-themes";
+import { SeasonalThemePreview } from "../SeasonalDecor";
+import {
   DEFAULT_LUNCH_GROUP_ID,
   isLunchGroupId,
   LUNCH_GROUPS,
@@ -445,6 +454,127 @@ const bearyStageSettings: Array<{
   { stage: "swole", key: "swole", shortLabel: "Swole" },
 ];
 
+function SeasonalThemeSettings({
+  seasonalTheme,
+  onSaved,
+  onSignedOut,
+}: {
+  seasonalTheme: SeasonalThemeName;
+  onSaved: () => Promise<void>;
+  onSignedOut: () => void;
+}) {
+  const [draft, setDraft] = useState<SeasonalThemeName>(seasonalTheme);
+  const [status, setStatus] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const saved = seasonalThemeFor(seasonalTheme);
+  const hasChanges = draft !== seasonalTheme;
+
+  function resetDraft() {
+    setDraft(seasonalTheme);
+    setStatus("");
+    setSaveError("");
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!hasChanges || isSaving) return;
+    setIsSaving(true);
+    setStatus("");
+    setSaveError("");
+    try {
+      const response = await fetch("/api/settings/theme", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seasonalTheme: draft }),
+      });
+      if (response.status === 401) {
+        onSignedOut();
+        return;
+      }
+      if (!response.ok) {
+        setSaveError(await getErrorMessage(response, "The board theme could not be saved."));
+        return;
+      }
+      const result = (await response.json()) as { seasonalTheme?: unknown };
+      const savedTheme = normalizeSeasonalTheme(result.seasonalTheme ?? draft);
+      setDraft(savedTheme);
+      setStatus(`Saved! The board is wearing ${seasonalThemeFor(savedTheme).label}.`);
+      announceLunchStarsChange("seasonal-theme-updated");
+      await onSaved();
+    } catch {
+      setSaveError("The board theme could not be saved. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <details
+      className="season-settings"
+      onToggle={(event) => {
+        if (event.currentTarget.open) resetDraft();
+      }}
+    >
+      <summary>
+        <span aria-hidden="true">🍂</span>
+        Board theme
+        <small>Now showing: {saved.label}</small>
+      </summary>
+      <form className="season-settings__content" onSubmit={save}>
+        <p>
+          Pick the season the kid board wears. Only the background and its
+          decorations change, so classroom cards, stars and Beary stay exactly
+          the same. The projected board switches within a couple of seconds of
+          saving.
+        </p>
+
+        {SEASON_ORDER.map((season) => (
+          <fieldset className="season-group" key={season.id}>
+            <legend>{season.label}</legend>
+            <div className="season-group__grid">
+              {seasonalThemesFor(season.id).map((theme) => (
+                <label
+                  className={`season-theme-card${draft === theme.name ? " is-current" : ""}`}
+                  key={theme.name}
+                >
+                  <input
+                    type="radio"
+                    name="seasonalTheme"
+                    value={theme.name}
+                    checked={draft === theme.name}
+                    onChange={() => {
+                      setDraft(theme.name);
+                      setStatus("");
+                      setSaveError("");
+                    }}
+                  />
+                  <SeasonalThemePreview theme={theme.name} />
+                  <strong>{theme.label}</strong>
+                  <small>{theme.description}</small>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+
+        <div className="season-settings__actions">
+          <div aria-live="polite">
+            {saveError ? <p className="form-error" role="alert">{saveError}</p> : null}
+            {status ? <p className="form-success" role="status">{status}</p> : null}
+          </div>
+          <button className="quiet-button" type="button" onClick={resetDraft} disabled={!hasChanges || isSaving}>
+            Put back saved theme
+          </button>
+          <button className="season-settings__save" type="submit" disabled={!hasChanges || isSaving}>
+            {isSaving ? "Saving…" : "Save board theme"}
+          </button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
 function BearyStageSettings({
   thresholds,
   dayStartStage,
@@ -761,6 +891,9 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     dailyDropLimit: DEFAULT_BEARY_DAILY_DROP_LIMIT,
   });
   const [swoleBeary, setSwoleBeary] = useState<SwoleBearyName>(DEFAULT_SWOLE_BEARY);
+  const [seasonalTheme, setSeasonalTheme] = useState<SeasonalThemeName>(
+    DEFAULT_SEASONAL_THEME,
+  );
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isAwarding, setIsAwarding] = useState(false);
@@ -831,6 +964,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       setActiveLunchGroupId(nextActiveGroupId);
       setBearyThresholds(normalizeBearyThresholds(leaderboard.bearyThresholds));
       setSwoleBeary(normalizeSwoleBeary(leaderboard.swoleBeary));
+      setSeasonalTheme(normalizeSeasonalTheme(leaderboard.seasonalTheme));
       setBearyProgress({
         dayStartStage: isBearyStage(leaderboard.bearyProgress?.dayStartStage)
           ? leaderboard.bearyProgress.dayStartStage
@@ -899,6 +1033,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const activeLunchGroup = lunchGroups.find(
     (group) => group.id === activeLunchGroupId,
   ) ?? LUNCH_GROUPS[0];
+  const activeSeason = seasonalThemeFor(seasonalTheme);
 
   async function switchLunchGroup(lunchGroupId: LunchGroup["id"]) {
     if (isSwitchingLunchGroup || lunchGroupId === activeLunchGroupId) return;
@@ -1144,7 +1279,11 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   return (
-    <div className="teacher-dashboard">
+    <div
+      className="teacher-dashboard"
+      data-seasonal-theme={activeSeason.name}
+      data-season={activeSeason.season}
+    >
       <header className="teacher-topbar">
         <Link className="brand brand--small" href="/">
           <span><strong>Lunch Stars</strong><small>Teacher corner</small></span>
@@ -1320,6 +1459,12 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
             />
           </div>
         </details>
+
+        <SeasonalThemeSettings
+          seasonalTheme={seasonalTheme}
+          onSaved={loadDashboard}
+          onSignedOut={onSignedOut}
+        />
 
         <BearyStageSettings
           thresholds={bearyThresholds}

@@ -23,6 +23,12 @@ import {
   type SwoleBearyName,
 } from "@/app/swole-poses";
 import {
+  isSeasonalTheme,
+  normalizeSeasonalTheme,
+  SEASONAL_THEME_ORDER,
+  type SeasonalThemeName,
+} from "@/app/seasonal-themes";
+import {
   LUNCH_CEREMONY_QUESTION_MS,
   LUNCH_CEREMONY_WINNERS_MS,
 } from "@/app/lunch-end-timing";
@@ -76,6 +82,11 @@ interface BearySettingsRow {
   swole: number;
   dailyDropLimit: number;
   swoleBeary: string;
+  updatedAt?: string;
+}
+
+interface ThemeSettingsRow {
+  seasonalTheme: string;
   updatedAt?: string;
 }
 
@@ -200,6 +211,10 @@ function dailyDropLimitFromRow(row: BearySettingsRow | null) {
 
 function swoleBearyFromRow(row: BearySettingsRow | null): SwoleBearyName {
   return normalizeSwoleBeary(row?.swoleBeary);
+}
+
+function seasonalThemeFromRow(row: ThemeSettingsRow | null): SeasonalThemeName {
+  return normalizeSeasonalTheme(row?.seasonalTheme);
 }
 
 function lunchCeremonyFromRow(row: LunchCeremonyRow | null) {
@@ -345,7 +360,7 @@ export async function getLeaderboard(now = new Date()) {
     range.end,
   ]);
 
-  const [classRows, aggregateRows, settingsRow, ceremonyRow] = await Promise.all([
+  const [classRows, aggregateRows, settingsRow, themeRow, ceremonyRow] = await Promise.all([
     queryAll<ClassRow>(
       db,
       `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
@@ -379,6 +394,12 @@ export async function getLeaderboard(now = new Date()) {
               updated_at AS updatedAt
        FROM beary_settings
       WHERE id = 1`,
+    ),
+    queryOne<ThemeSettingsRow>(
+      db,
+      `SELECT seasonal_theme AS seasonalTheme
+       FROM theme_settings
+       WHERE id = 1`,
     ),
     queryOne<LunchCeremonyRow>(
       db,
@@ -426,6 +447,7 @@ export async function getLeaderboard(now = new Date()) {
   const bearyThresholds = thresholdsFromRow(settingsRow);
   const dailyDropLimit = dailyDropLimitFromRow(settingsRow);
   const swoleBeary = swoleBearyFromRow(settingsRow);
+  const seasonalThemeName = seasonalThemeFromRow(themeRow);
   const bearyDayProgress = await resolveBearyProgress(
     db,
     lunchGroupId,
@@ -439,6 +461,7 @@ export async function getLeaderboard(now = new Date()) {
     `SELECT MAX(
        COALESCE((SELECT MAX(updated_at) FROM classes), ''),
        COALESCE((SELECT MAX(updated_at) FROM beary_settings), ''),
+       COALESCE((SELECT MAX(updated_at) FROM theme_settings), ''),
        COALESCE((SELECT MAX(updated_at) FROM beary_group_state), ''),
        COALESCE((SELECT MAX(COALESCE(undone_at, created_at)) FROM point_batches), ''),
        COALESCE((SELECT MAX(COALESCE(undone_at, created_at)) FROM point_events), ''),
@@ -456,6 +479,7 @@ export async function getLeaderboard(now = new Date()) {
     lunchCeremony: lunchCeremonyFromRow(ceremonyRow),
     bearyThresholds,
     swoleBeary,
+    seasonalTheme: seasonalThemeName,
     bearyProgress: {
       dayStartStage: bearyDayProgress.dayStartStage,
       earnedStars: bearyDayProgress.earnedStars,
@@ -615,6 +639,43 @@ export async function updateBearySettings({
     bearyThresholds: thresholdsFromRow(row),
     bearyDailyDropLimit: dailyDropLimitFromRow(row),
     swoleBeary: swoleBearyFromRow(row),
+    updatedAt: row.updatedAt ?? updatedAt,
+  };
+}
+
+export function normalizedThemeSettings(body: Record<string, unknown>) {
+  if (Object.keys(body).some((key) => key !== "seasonalTheme")) {
+    throw new ApiError(400, "Theme settings contain an unsupported field.");
+  }
+  if (!isSeasonalTheme(body.seasonalTheme)) {
+    throw new ApiError(
+      400,
+      `Choose a board theme from ${SEASONAL_THEME_ORDER.join(", ")}.`,
+    );
+  }
+  return { seasonalTheme: body.seasonalTheme };
+}
+
+export async function updateSeasonalTheme(seasonalTheme: SeasonalThemeName) {
+  const db = await ensureDatabase();
+  const updatedAt = new Date().toISOString();
+  const row = await queryOne<ThemeSettingsRow>(
+    db,
+    `INSERT INTO theme_settings (id, seasonal_theme, updated_at)
+     VALUES (1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       seasonal_theme = excluded.seasonal_theme,
+       updated_at = excluded.updated_at
+     RETURNING seasonal_theme AS seasonalTheme, updated_at AS updatedAt`,
+    [seasonalTheme, updatedAt],
+  );
+
+  if (!row) {
+    throw new ApiError(500, "The board theme could not be saved.");
+  }
+
+  return {
+    seasonalTheme: seasonalThemeFromRow(row),
     updatedAt: row.updatedAt ?? updatedAt,
   };
 }

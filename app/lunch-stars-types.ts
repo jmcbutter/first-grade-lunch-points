@@ -1,6 +1,7 @@
 import type { BearyThresholds } from "./beary-thresholds";
 import type { BearyStage } from "./beary-stages";
 import type { SwoleBearyName } from "./swole-poses";
+import type { SeasonalThemeName } from "./seasonal-themes";
 import type { LunchGroup } from "./lunch-groups";
 
 export type { BearyThresholds } from "./beary-thresholds";
@@ -45,6 +46,7 @@ export type LeaderboardPayload = {
   } | null;
   bearyThresholds: BearyThresholds;
   swoleBeary: SwoleBearyName;
+  seasonalTheme: SeasonalThemeName;
   bearyProgress: {
     dayStartStage: BearyStage;
     earnedStars: number;

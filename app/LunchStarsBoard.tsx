@@ -36,6 +36,12 @@ import {
   type BearyAnimationState,
 } from "./beary-animation";
 import { classroomAccentColor } from "./classroom-visuals";
+import { SeasonalDecor } from "./SeasonalDecor";
+import {
+  DEFAULT_SEASONAL_THEME,
+  normalizeSeasonalTheme,
+  seasonalTheme as seasonalThemeFor,
+} from "./seasonal-themes";
 import {
   lunchCeremonyEffectiveRevealAt,
   lunchCeremonyQuestionDelay,
@@ -125,6 +131,7 @@ function parseLeaderboard(value: unknown): LeaderboardPayload | null {
     lunchCeremony,
     bearyThresholds: normalizeBearyThresholds(candidate.bearyThresholds),
     swoleBeary: normalizeSwoleBeary(candidate.swoleBeary),
+    seasonalTheme: normalizeSeasonalTheme(candidate.seasonalTheme),
     bearyProgress: {
       dayStartStage: isBearyStage(progressCandidate?.dayStartStage)
         ? progressCandidate.dayStartStage
@@ -325,6 +332,7 @@ export function LunchStarsBoard() {
     lunchCeremony: null,
     bearyThresholds: { ...DEFAULT_BEARY_THRESHOLDS },
     swoleBeary: DEFAULT_SWOLE_BEARY,
+    seasonalTheme: DEFAULT_SEASONAL_THEME,
     bearyProgress: {
       dayStartStage: "baby",
       earnedStars: 0,
@@ -757,6 +765,7 @@ export function LunchStarsBoard() {
   const activeLunchGroup = payload.lunchGroups.find(
     (group) => group.id === payload.activeLunchGroupId,
   ) ?? LUNCH_GROUPS[0];
+  const activeSeason = seasonalThemeFor(payload.seasonalTheme);
 
   async function toggleFullscreen() {
     try {
@@ -784,14 +793,22 @@ export function LunchStarsBoard() {
   }
 
   return (
-    <main className={`board-shell ${motionEnabled ? "motion-on" : "motion-off"}`}>
-      <div className="background-doodles" aria-hidden="true">
-        <span>★</span>
-        <span>●</span>
-        <span>◆</span>
-        <span>★</span>
-        <span>▲</span>
-      </div>
+    <main
+      className={`board-shell ${motionEnabled ? "motion-on" : "motion-off"}`}
+      data-seasonal-theme={activeSeason.name}
+      data-season={activeSeason.season}
+    >
+      {activeSeason.season === "everyday" ? (
+        <div className="background-doodles" aria-hidden="true">
+          <span>★</span>
+          <span>●</span>
+          <span>◆</span>
+          <span>★</span>
+          <span>▲</span>
+        </div>
+      ) : (
+        <SeasonalDecor theme={activeSeason.name} />
+      )}
 
       <header className="board-header">
         <a className="brand" href="#scoreboard" aria-label="Lunch Stars home">

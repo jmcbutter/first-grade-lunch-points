@@ -23,6 +23,7 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - Beary carries earned stages into the next tracked day; partial sidebar progress starts fresh each day the board is used
 - Protected teacher controls set the five strictly increasing stage totals and an optional daily minimum; missing that minimum drops Beary by exactly one stage
 - Teachers choose which Swole Beary the board shows—Classic, Cheer, Marching Band, or Football—and each one brings its own arrival and star-throwing celebration
+- A teacher-chosen board theme, with three Halloween-free fall dresses—Falling leaves, Pumpkin patch and Fall foliage—that change only the background and its decorations
 - Six illustrated teacher avatars mapped to the original six classrooms, with animal-picture fallbacks for added rooms
 - Projector controls for full celebrations or a still, highlighted update
 - Keyboard support, screen-reader labels, visible focus, and reduced-motion support
@@ -54,6 +55,35 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
 `lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the current avatar ID, one lunch-group assignment, and whether the classroom is archived. Removing a classroom archives it and releases its avatar instead of deleting its historical stars; archived classrooms no longer appear in setup, scoring, leaderboards, or Beary totals. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; replacing a classroom avatar assigns the new blob and deletes the previous one in the same database operation. Avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals, the optional daily minimum, and which Swole Beary the board wears; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+
+## Choosing a board theme
+
+Open **Board theme** in the teacher corner and pick a season. *Everyday* is the
+school's own red, gold and silver board. The three fall dresses are *Falling leaves*
+(an amber sky with maple and oak leaves drifting down the screen), *Pumpkin patch*
+(pumpkins, squashes and wheat along a harvest field) and *Fall foliage* (gold and
+maple-red treetops framing the scoreboard). None of them use Halloween imagery: the
+decorations are harvest shapes, and there are no jack-o'-lanterns, ghosts or bats.
+
+The choice is shared by every lunch group, and the projected board picks it up within
+about a second and a half of saving without a reload. A theme repaints only the wash
+behind the scoreboard and the decorations drawn on it — classroom cards, stars, Beary,
+buttons and every piece of text keep the school palette, so a theme can never change a
+checked contrast ratio. Every decoration is drawn as an SVG rather than typed as an
+emoji, so no font substitution can turn a harvest pumpkin into a jack-o'-lantern on
+someone else's projector.
+
+Leaves only fall while celebrations are on. Turning *Celebrations off* on the board, or
+a display that asks for reduced motion, removes the drifting layer entirely; the still
+decorations stay, so the board still reads as fall with nothing moving.
+
+### Adding a season
+
+`app/seasonal-themes.ts` holds the whole catalog: a wash, a still scatter placed in the
+margins the scoreboard leaves, and the drifting leaves. Adding a theme means adding an
+entry there, a `[data-seasonal-theme="…"]` token block in `app/globals.css`, and a
+migration that widens the `theme_settings` CHECK constraint — the test suite fails if
+the catalog and that constraint disagree.
 
 ## Choosing a Swole Beary
 
@@ -176,6 +206,7 @@ This project intentionally does not use ChatGPT Sites for publication because th
 - `app/page.tsx` — password-gated kid board
 - `app/teacher/` — teacher scoring and classroom setup
 - `app/api/` — leaderboard, login, scoring, undo, activity, and classroom endpoints
+- `app/seasonal-themes.ts` — the seasonal board themes and their decorations
 - `db/schema.ts` — durable event-based score model
 - `drizzle/` — database migration
 - `wrangler.jsonc` — Cloudflare Worker and D1 configuration
