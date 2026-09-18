@@ -7690,9 +7690,11 @@ body {
 }
 
 /* Seasonal themes: the stage dress a teacher picks for the board.
-   A theme only repaints the wash behind the scoreboard and the decorations
-   drawn on it. Cards, buttons, Beary and every piece of text keep the school
-   palette, so no seasonal choice can change a checked contrast ratio. */
+   A theme repaints the wash behind the scoreboard, the scenery standing in
+   the margins around it, and how that scenery moves. Cards, buttons, Beary
+   and every piece of text keep the school palette, so no seasonal choice can
+   change a checked contrast ratio. Each wash is light enough that the header
+   title and date, which sit straight on it, keep their own contrast too. */
 
 [data-seasonal-theme="everyday"] {
   --season-wash: linear-gradient(
@@ -7701,6 +7703,7 @@ body {
     var(--cream) 58%,
     color-mix(in srgb, var(--palette-silver) 26%, var(--palette-silver-soft)) 100%
   );
+  --season-sky: none;
   --season-glow: var(--palette-gold);
   --season-glow-alt: var(--palette-red);
   --season-tint-1: var(--palette-gold);
@@ -7709,40 +7712,55 @@ body {
   --season-tint-4: var(--palette-black);
 }
 
+/* A cool afternoon sky warming to amber at the ground. */
 [data-seasonal-theme="fall-leaves"] {
-  --season-wash: linear-gradient(180deg, #fdf5e6 0%, #fbe7c9 52%, #f3d8ad 100%);
-  --season-glow: #e8a33d;
+  --season-wash: linear-gradient(180deg, #e4eef4 0%, #f7ead3 38%, #fbdfb2 72%, #f2cd96 100%);
+  --season-sky: none;
+  --season-glow: #f3c14f;
   --season-glow-alt: #c2622a;
   --season-tint-1: #e0983a;
   --season-tint-2: #cd6a25;
   --season-tint-3: #a8471a;
-  --season-tint-4: #7b4a1e;
+  --season-tint-4: #6f4626;
 }
 
+/* A wide harvest sky over a field, with the horizon on a hard stop. */
 [data-seasonal-theme="fall-pumpkins"] {
-  --season-wash: linear-gradient(180deg, #fff7e8 0%, #ffeacb 44%, #ecdfba 76%, #d9dcb0 100%);
-  --season-glow: #f0913a;
-  --season-glow-alt: #8c9a4a;
+  --season-wash: linear-gradient(
+    180deg,
+    #fff4dd 0%,
+    #ffe3b4 34%,
+    #fdd79c 56%,
+    #c9d489 56%,
+    #bfcd80 78%,
+    #b6c777 100%
+  );
+  --season-sky: none;
+  --season-glow: #f7a83c;
+  --season-glow-alt: #7f9440;
   --season-tint-1: #ef8c33;
   --season-tint-2: #d46d26;
-  --season-tint-3: #8c9a4a;
+  --season-tint-3: #7f9440;
   --season-tint-4: #6b4a23;
 }
 
+/* Deep in the woods, with a shaft of light coming down through the canopy. */
 [data-seasonal-theme="fall-foliage"] {
-  --season-wash: linear-gradient(180deg, #fbeed6 0%, #f8e0b4 48%, #f0cf9c 100%);
+  --season-wash: linear-gradient(180deg, #f8e6c2 0%, #f2d197 42%, #ecc086 76%, #e6b881 100%);
+  --season-sky: linear-gradient(101deg, transparent 33%, rgba(255, 249, 226, 0.92) 43%, rgba(255, 249, 226, 0.5) 50%, transparent 58%);
   --season-glow: #e0a63a;
   --season-glow-alt: #9c3b2e;
   --season-tint-1: #e0a63a;
   --season-tint-2: #c96a2b;
   --season-tint-3: #9c3b2e;
-  --season-tint-4: #6f5228;
+  --season-tint-4: #63482a;
 }
 
 .board-shell[data-season="fall"] {
   background:
-    radial-gradient(circle at 10% 8%, color-mix(in srgb, var(--season-glow) 26%, transparent) 0 130px, transparent 131px),
-    radial-gradient(circle at 92% 24%, color-mix(in srgb, var(--season-glow-alt) 20%, transparent) 0 150px, transparent 151px),
+    var(--season-sky),
+    radial-gradient(circle at 10% 8%, color-mix(in srgb, var(--season-glow) 30%, transparent) 0 130px, transparent 131px),
+    radial-gradient(circle at 92% 24%, color-mix(in srgb, var(--season-glow-alt) 22%, transparent) 0 150px, transparent 151px),
     var(--season-wash);
 }
 
@@ -7766,7 +7784,7 @@ body {
   left: var(--piece-x);
   width: var(--piece-size);
   aspect-ratio: 1;
-  opacity: 0.5;
+  opacity: 0.62;
   transform: translateX(-50%) rotate(var(--piece-rotate));
 }
 
@@ -7778,9 +7796,32 @@ body {
   bottom: var(--piece-y);
 }
 
-/* Treetops read as depth behind the board rather than as objects on it. */
+/* Scenery is what gives a theme its shape, so it carries more weight than the
+   loose leaves tucked around it. Treetops stay back as depth. */
+.seasonal-decor__piece:is(
+  [data-shape="branch"],
+  [data-shape="corn-stalk"],
+  [data-shape="scarecrow"],
+  [data-shape="tree"],
+  [data-shape="hay-bale"],
+  [data-shape="leaf-pile"]
+) {
+  opacity: 0.78;
+}
+
 .seasonal-decor__piece[data-shape="canopy"] {
-  opacity: 0.32;
+  opacity: 0.26;
+}
+
+/* Overhead scenery is the one kind that shares space with the board title and
+   date. Those are placed for the side margins a projector leaves, so below
+   the width where those margins exist the overhead pieces come out rather
+   than crowd the header; the wash and the loose leaves carry the season on a
+   laptop. Treetops stay: they are soft enough to read as sky behind text. */
+@media (max-width: 1799px) {
+  .seasonal-decor__piece[data-anchor="top"]:not([data-shape="canopy"]) {
+    display: none;
+  }
 }
 
 .seasonal-decor [data-tint="1"],
@@ -7809,10 +7850,41 @@ body {
   stroke-linejoin: round;
 }
 
-/* Leaves pass in front of the whole board, because the scoreboard fills the
-   middle and a leaf falling behind it would never be seen. One fall is
-   measured against the viewport, which is the projector screen the board is
-   built to fill; a scrolled phone simply sees a shorter drift. */
+/* Wood — a trunk, a stem, a scarecrow's post — reads as the same material
+   whatever colour the foliage above it is wearing. */
+.seasonal-decor__bark {
+  fill: color-mix(in srgb, currentColor 30%, #5b3a1d);
+}
+
+/* Standing scenery leans in a breeze rather than travelling, so it reads as
+   alive from across the room without pulling an eye off the scores. Each
+   piece keeps its own beat so the field never sways as one block. */
+.board-shell.motion-on .seasonal-decor__piece:is(
+  [data-shape="corn-stalk"],
+  [data-shape="wheat"],
+  [data-shape="branch"]
+) {
+  transform-origin: 50% 100%;
+  animation: seasonal-breeze var(--piece-beat) ease-in-out var(--piece-offbeat) infinite;
+}
+
+.board-shell.motion-on .seasonal-decor__piece:is([data-shape="tree"], [data-shape="canopy"]) {
+  transform-origin: 50% 100%;
+  animation: seasonal-breeze-slow calc(var(--piece-beat) * 2.4) ease-in-out var(--piece-offbeat) infinite;
+}
+
+@keyframes seasonal-breeze {
+  0%, 100% { transform: translateX(-50%) rotate(var(--piece-rotate)); }
+  50% { transform: translateX(-50%) rotate(calc(var(--piece-rotate) + 3.5deg)); }
+}
+
+@keyframes seasonal-breeze-slow {
+  0%, 100% { transform: translateX(-50%) rotate(var(--piece-rotate)); }
+  50% { transform: translateX(-50%) rotate(calc(var(--piece-rotate) + 1.4deg)); }
+}
+
+/* Loose leaves pass in front of the whole board, because the scoreboard fills
+   the middle and a leaf travelling behind it would never be seen. */
 .seasonal-drift {
   position: absolute;
   z-index: 6;
@@ -7823,12 +7895,30 @@ body {
 
 .seasonal-drift i {
   position: absolute;
-  top: -14vmin;
-  left: var(--drift-x);
   width: var(--drift-size);
   aspect-ratio: 1;
   opacity: 0.45;
-  animation: seasonal-leaf-fall var(--drift-duration) linear var(--drift-delay) infinite;
+  animation-duration: var(--drift-duration);
+  animation-delay: var(--drift-delay);
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
+
+/* A falling theme drops leaves down the screen. One fall is measured against
+   the viewport, which is the projector screen the board is built to fill; a
+   scrolled phone simply sees a shorter drift. */
+.seasonal-drift[data-motion="fall"] i {
+  top: -14vmin;
+  left: var(--drift-lane);
+  animation-name: seasonal-leaf-fall;
+}
+
+/* A tumbling theme rolls them along the ground instead, which is what a leaf
+   does over an open field. */
+.seasonal-drift[data-motion="tumble"] i {
+  bottom: var(--drift-lane);
+  left: -14vmin;
+  animation-name: seasonal-leaf-tumble;
 }
 
 @keyframes seasonal-leaf-fall {
@@ -7851,8 +7941,29 @@ body {
   }
 }
 
-/* Celebrations off freezes every animation on the board, so the drifting
-   leaves are removed outright rather than left hanging in mid-air. */
+@keyframes seasonal-leaf-tumble {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  7% {
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(58vw, calc(var(--drift-sway) * -1), 0) rotate(calc(var(--drift-spin) * 0.5));
+  }
+  92% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(118vw, 0, 0) rotate(var(--drift-spin));
+  }
+}
+
+/* Celebrations off freezes every animation on the board, so the loose leaves
+   are removed outright rather than left hanging in mid-air. A swaying stalk
+   simply stops, which is why only this layer has to go. */
 .board-shell.motion-off .seasonal-drift {
   display: none;
 }
@@ -7860,6 +7971,10 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .seasonal-drift {
     display: none;
+  }
+
+  .board-shell.motion-on .seasonal-decor__piece {
+    animation: none;
   }
 }
 
@@ -7922,10 +8037,20 @@ body {
 }
 
 .season-group legend {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   padding: 0 0 8px;
   font-family: var(--font-round);
   font-size: 0.88rem;
   font-weight: 900;
+}
+
+.season-group legend small {
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 850;
 }
 
 .season-group__grid {
@@ -7958,6 +8083,23 @@ body {
   color: var(--muted);
   font-size: 0.7rem;
   line-height: 1.3;
+}
+
+/* Which Swole Beary the season puts on the board. */
+.season-theme-card__beary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-round);
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+
+.season-theme-card__beary img {
+  width: 26px;
+  height: 30px;
+  object-fit: contain;
+  object-position: center bottom;
 }
 
 .season-theme-card.is-current {
@@ -8008,18 +8150,15 @@ body {
 
 .season-preview > span {
   position: absolute;
+  bottom: 4%;
   aspect-ratio: 1;
+  opacity: 0.85;
 }
 
 .season-preview [data-tint="1"] { color: var(--season-tint-1); }
 .season-preview [data-tint="2"] { color: var(--season-tint-2); }
 .season-preview [data-tint="3"] { color: var(--season-tint-3); }
 .season-preview [data-tint="4"] { color: var(--season-tint-4); }
-
-.season-preview > span:nth-of-type(1) { bottom: 6%; left: 8%; width: 36%; }
-.season-preview > span:nth-of-type(2) { bottom: 16%; left: 40%; width: 24%; }
-.season-preview > span:nth-of-type(3) { bottom: 4%; right: 7%; width: 30%; }
-
 
 .season-preview__star {
   position: absolute;
@@ -8028,6 +8167,18 @@ body {
   color: var(--palette-gold);
   font-size: 1.7rem;
   transform: translate(-50%, -50%);
+}
+
+.season-preview > span:nth-of-type(1) { left: 6%; width: 38%; }
+.season-preview > span:nth-of-type(2) { left: 36%; width: 30%; }
+.season-preview > span:nth-of-type(3) { right: 5%; width: 34%; }
+
+/* A branch hangs from the top of its thumbnail rather than standing on it. */
+.season-preview > span[data-shape="branch"] {
+  top: -12%;
+  bottom: auto;
+  left: -4%;
+  width: 62%;
 }
 
 .season-settings__actions {

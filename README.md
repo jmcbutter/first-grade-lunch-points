@@ -23,7 +23,7 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - Beary carries earned stages into the next tracked day; partial sidebar progress starts fresh each day the board is used
 - Protected teacher controls set the five strictly increasing stage totals and an optional daily minimum; missing that minimum drops Beary by exactly one stage
 - Teachers choose which Swole Beary the board shows—Classic, Cheer, Marching Band, or Football—and each one brings its own arrival and star-throwing celebration
-- A teacher-chosen board theme, with three Halloween-free fall dresses—Falling leaves, Pumpkin patch and Fall foliage—that change only the background and its decorations
+- A teacher-chosen board theme, with three Halloween-free fall dresses—Falling leaves, Pumpkin patch and Fall foliage—each bringing its own sky, its own scenery, its own leaf motion and its own Swole Beary
 - Six illustrated teacher avatars mapped to the original six classrooms, with animal-picture fallbacks for added rooms
 - Projector controls for full celebrations or a still, highlighted update
 - Keyboard support, screen-reader labels, visible focus, and reduced-motion support
@@ -59,31 +59,58 @@ The scoreboard is not stored in the browser. During local development, Wrangler 
 ## Choosing a board theme
 
 Open **Board theme** in the teacher corner and pick a season. *Everyday* is the
-school's own red, gold and silver board. The three fall dresses are *Falling leaves*
-(an amber sky with maple and oak leaves drifting down the screen), *Pumpkin patch*
-(pumpkins, squashes and wheat along a harvest field) and *Fall foliage* (gold and
-maple-red treetops framing the scoreboard). None of them use Halloween imagery: the
-decorations are harvest shapes, and there are no jack-o'-lanterns, ghosts or bats.
+school's own red, gold and silver board. The three fall dresses are:
 
-The choice is shared by every lunch group, and the projected board picks it up within
-about a second and a half of saving without a reload. A theme repaints only the wash
-behind the scoreboard and the decorations drawn on it — classroom cards, stars, Beary,
-buttons and every piece of text keep the school palette, so a theme can never change a
-checked contrast ratio. Every decoration is drawn as an SVG rather than typed as an
-emoji, so no font substitution can turn a harvest pumpkin into a jack-o'-lantern on
-someone else's projector.
+| Theme | Sky | Scenery | Leaves | Beary |
+| --- | --- | --- | --- | --- |
+| Falling leaves | A cool afternoon warming to amber | A branch overhead, leaf piles below | Drift down the screen | Cheer |
+| Pumpkin patch | A wide harvest sky over a green field, split on a hard horizon | Corn at the fences, a hay bale, a scarecrow | Tumble along the ground | Football |
+| Fall foliage | Golden woods lit by a shaft of light | A treeline down both sides under a canopy | Drift down, slowly and sparsely | Marching band |
 
-Leaves only fall while celebrations are on. Turning *Celebrations off* on the board, or
-a display that asks for reduced motion, removes the drifting layer entirely; the still
-decorations stay, so the board still reads as fall with nothing moving.
+None of them use Halloween imagery: the decorations are harvest shapes, and there
+are no jack-o'-lanterns, ghosts or bats. Every one is drawn as an SVG rather than
+typed as an emoji, so no font substitution can turn a harvest pumpkin into a
+jack-o'-lantern on someone else's projector.
+
+A theme repaints only the wash behind the scoreboard and the scenery standing in
+the margins around it. Classroom cards, stars, buttons and every piece of text keep
+the school palette, so a theme can never change a checked contrast ratio — and the
+test suite checks every stop of every themed wash against the board title and date,
+which are the only text printed straight onto it.
+
+### Seasons and Swole Bearies
+
+Cheer, the marching band and football are fall extracurriculars, so they are the
+costumes the fall themes offer, and each fall theme leads with a different one.
+**Changing season dresses Beary for it**; a teacher can then pick a different
+costume for that season under *Beary's stages*, and re-saving the same theme leaves
+that choice alone. A costume from another season is kept in the database but stands
+aside while a theme that does not offer it is on the board, so switching to a season
+and back brings the teacher's own pick straight back. *Everyday* is the all-year
+season and offers every costume whatever the date.
+
+### Motion
+
+Leaves only move while celebrations are on. Turning *Celebrations off* on the board,
+or a display that asks for reduced motion, removes the loose leaves entirely and
+stops the scenery swaying; the still scenery stays, so the board still reads as fall
+with nothing moving.
+
+The scoreboard fills the middle of a projector screen, so scenery is placed in the
+side margins the stage leaves and in the gap in the header — the test suite fails if
+a piece is placed or sized where the classroom cards would cover it. Below about
+1800px wide those margins are gone, so overhead scenery drops out rather than crowd
+the board title; the wash and the loose leaves still carry the season.
 
 ### Adding a season
 
-`app/seasonal-themes.ts` holds the whole catalog: a wash, a still scatter placed in the
-margins the scoreboard leaves, and the drifting leaves. Adding a theme means adding an
-entry there, a `[data-seasonal-theme="…"]` token block in `app/globals.css`, and a
-migration that widens the `theme_settings` CHECK constraint — the test suite fails if
-the catalog and that constraint disagree.
+`app/seasonal-themes.ts` holds the whole catalog: each theme's wash, its scenery, how
+its leaves travel, and the Swole Beary it leads with, plus the per-season list of
+costumes the teacher corner offers. Adding a theme means adding an entry there, a
+`[data-seasonal-theme="…"]` token block in `app/globals.css`, any new shapes in
+`app/SeasonalDecor.tsx`, and a migration that widens the `theme_settings` CHECK
+constraint — the test suite fails if the catalog and that constraint disagree, if two
+themes share a wash, or if a theme names a shape nothing draws.
 
 ## Choosing a Swole Beary
 
