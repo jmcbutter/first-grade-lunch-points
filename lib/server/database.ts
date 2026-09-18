@@ -7,6 +7,7 @@ import {
   DEFAULT_BEARY_DAILY_DROP_LIMIT,
   DEFAULT_BEARY_THRESHOLDS,
 } from "@/app/beary-thresholds";
+import { DEFAULT_SEASONAL_THEME } from "@/app/seasonal-themes";
 import { DEFAULT_SWOLE_BEARY } from "@/app/swole-poses";
 import { getD1 } from "@/db";
 import {
@@ -74,6 +75,15 @@ const CREATE_STATEMENTS = [
     archived_at TEXT
   )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS classes_sort_order_idx ON classes (sort_order)",
+  `CREATE TABLE IF NOT EXISTS theme_settings (
+    id INTEGER PRIMARY KEY NOT NULL,
+    seasonal_theme TEXT NOT NULL DEFAULT 'everyday',
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CONSTRAINT theme_settings_singleton_check CHECK (id = 1),
+    CONSTRAINT theme_settings_seasonal_theme_check CHECK (
+      seasonal_theme IN ('everyday', 'fall-leaves', 'fall-pumpkins', 'fall-foliage')
+    )
+  )`,
   `CREATE TABLE IF NOT EXISTS beary_settings (
     id INTEGER PRIMARY KEY NOT NULL,
     toddler INTEGER NOT NULL DEFAULT 10,
@@ -230,12 +240,12 @@ function base64Bytes(value: string) {
 async function initialize(db: DatabaseBinding) {
   const existing = await db
     .prepare(
-      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('lunch_groups', 'lunch_group_state', 'classroom_avatars', 'classes', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts')",
+      "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('lunch_groups', 'lunch_group_state', 'classroom_avatars', 'classes', 'theme_settings', 'beary_settings', 'beary_state', 'beary_group_state', 'point_batches', 'point_events', 'lunch_ceremony', 'login_attempts')",
     )
     .all<{ count: number }>();
   const tableCount = Number(existing.results?.[0]?.count ?? 0);
 
-  if (tableCount < 11) {
+  if (tableCount < 12) {
     await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
   }
 
@@ -258,6 +268,14 @@ async function initialize(db: DatabaseBinding) {
        VALUES (1, ?)`,
     )
     .bind(DEFAULT_LUNCH_GROUP_ID)
+    .run();
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO theme_settings (id, seasonal_theme)
+       VALUES (1, ?)`,
+    )
+    .bind(DEFAULT_SEASONAL_THEME)
     .run();
 
   const bearyColumns = await db

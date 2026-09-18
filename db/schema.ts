@@ -102,6 +102,24 @@ export const classes = sqliteTable(
   ],
 );
 
+export const themeSettings = sqliteTable(
+  "theme_settings",
+  {
+    id: integer("id").primaryKey(),
+    seasonalTheme: text("seasonal_theme").notNull().default("everyday"),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    check("theme_settings_singleton_check", sql`${table.id} = 1`),
+    check(
+      "theme_settings_seasonal_theme_check",
+      sql`${table.seasonalTheme} IN ('everyday', 'fall-leaves', 'fall-pumpkins', 'fall-foliage')`,
+    ),
+  ],
+);
+
 export const bearySettings = sqliteTable(
   "beary_settings",
   {
