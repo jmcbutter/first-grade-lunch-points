@@ -6240,10 +6240,10 @@ p {
     transform: translate3d(var(--swole-catch-anchor-x), var(--swole-catch-anchor-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.5));
   }
   48% {
-    transform: translate3d(calc(var(--swole-catch-anchor-x) - 3px), calc(var(--swole-catch-anchor-y) + 4px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.18));
+    transform: translate3d(calc(var(--swole-catch-anchor-x) - 3px), calc(var(--swole-catch-anchor-y) + var(--swole-arrival-hop-1)), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.18));
   }
   56% {
-    transform: translate3d(calc(var(--swole-catch-anchor-x) + 3px), calc(var(--swole-catch-anchor-y) - 3px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.22));
+    transform: translate3d(calc(var(--swole-catch-anchor-x) + 3px), calc(var(--swole-catch-anchor-y) + var(--swole-arrival-hop-2)), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + 0.22));
   }
   76% {
     opacity: 1;
@@ -6265,25 +6265,25 @@ p {
   }
   8% {
     opacity: 1;
-    transform: translate3d(var(--swole-sweep-left-x), var(--swole-sweep-left-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.65)) rotate(-7deg);
+    transform: translate3d(var(--swole-step-1-x), var(--swole-step-1-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-step-1-scale))) rotate(var(--swole-step-1-rotate));
   }
   19% {
-    transform: translate3d(var(--swole-sweep-right-x), var(--swole-sweep-right-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.35)) rotate(7deg);
+    transform: translate3d(var(--swole-step-2-x), var(--swole-step-2-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-step-2-scale))) rotate(var(--swole-step-2-rotate));
   }
   33.1% {
     transform: translate3d(var(--swole-catch-anchor-x), var(--swole-catch-anchor-y), 0) translate(-50%, -100%) scale(var(--swole-screen-scale));
   }
   45% {
-    transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) + 16px), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.16)) rotate(-3deg);
+    transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) + var(--swole-settle-drop)), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-settle-scale))) rotate(var(--swole-settle-rotate));
   }
   58% {
-    transform: translate3d(var(--swole-throw-x), var(--swole-throw-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.52)) rotate(10deg);
+    transform: translate3d(var(--swole-throw-x), var(--swole-throw-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-release-scale))) rotate(var(--swole-release-rotate));
   }
   70% {
-    transform: translate3d(var(--swole-sweep-left-x), calc(var(--swole-sweep-left-y) - 20vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.7)) rotate(-9deg);
+    transform: translate3d(var(--swole-step-3-x), var(--swole-step-3-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-step-3-scale))) rotate(var(--swole-step-3-rotate));
   }
   81% {
-    transform: translate3d(var(--swole-sweep-right-x), calc(var(--swole-sweep-right-y) - 18vh), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) - 0.55)) rotate(8deg);
+    transform: translate3d(var(--swole-step-4-x), var(--swole-step-4-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-step-4-scale))) rotate(var(--swole-step-4-rotate));
   }
   94% {
     opacity: 1;

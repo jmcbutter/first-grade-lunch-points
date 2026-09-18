@@ -82,6 +82,14 @@ tell its own story, but it has to keep an `open` pose over the star catch, finis
 `gulp` at 45%, and start `throw` at 58%, because the roaming and star-flight keyframes
 in `app/globals.css` are shared.
 
+Where a costume flies is its own too. The shared keyframes only fix *when* Beary
+reaches the catch, the swallow, and the throw; the four waypoints either side of those
+come from that Beary's `motion.roam`, given as fractions of the viewport so the same
+path plays on a phone and on a cafeteria projector. Classic sweeps the corners, Cheer
+hops higher with each landing, the drummer holds a level line, and Football works
+upfield from a three-point stance. `y` is the figure's bottom edge, so a costume drawn
+on a tall canvas needs lower waypoints than Classic to keep its head on screen.
+
 ## Adding another avatar
 
 Open **Classrooms** in the teacher corner and click the classroom avatar you want to change. Choose a PNG, JPEG, or WebP source image up to 10 MB; it is center-cropped and converted in the browser to a 256×256 WebP before upload. The server accepts only valid WebP payloads up to 256 KB. After a successful replacement, D1 stores the new image and deletes the avatar that classroom previously used. Failed uploads leave the current avatar unchanged. Up to 48 classroom avatars can be stored to keep this small application’s database predictable.

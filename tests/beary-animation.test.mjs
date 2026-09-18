@@ -573,6 +573,85 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     );
   }
 
+  // A costume's flight path has to stay on screen, and it has to differ from the
+  // others or the costumes all move the same way in different outfits.
+  const roamSignatures = new Map();
+  for (const name of SWOLE_BEARY_ORDER) {
+    const { motion } = SWOLE_BEARIES[name];
+    assert.equal(motion.roam.length, 4, `${name} needs all four free waypoints`);
+    for (const [index, step] of motion.roam.entries()) {
+      assert.ok(
+        step.x >= 0.1 && step.x <= 0.9,
+        `${name} waypoint ${index + 1} would leave the viewport at x=${step.x}`,
+      );
+      assert.ok(
+        step.y >= 0.35 && step.y <= 0.95,
+        `${name} waypoint ${index + 1} would leave the viewport at y=${step.y}`,
+      );
+      assert.ok(
+        step.scaleOffset > -1 && step.scaleOffset <= 0,
+        `${name} waypoint ${index + 1} should shrink Beary, never invert him`,
+      );
+      assert.ok(
+        Math.abs(step.rotate) <= 25,
+        `${name} waypoint ${index + 1} tilts ${step.rotate}deg`,
+      );
+    }
+    assert.equal(motion.arrivalHopPx.length, 2, `${name} needs both arrival hops`);
+    roamSignatures.set(name, JSON.stringify(motion.roam));
+  }
+  assert.equal(
+    new Set(roamSignatures.values()).size,
+    SWOLE_BEARY_ORDER.length,
+    "each costume should travel its own path, not the same one in a new outfit",
+  );
+
+  assert.deepEqual(
+    SWOLE_BEARIES.classic.motion,
+    {
+      roam: [
+        { x: 0.12, y: 0.88, scaleOffset: -0.65, rotate: -7 },
+        { x: 0.88, y: 0.7, scaleOffset: -0.35, rotate: 7 },
+        { x: 0.12, y: 0.68, scaleOffset: -0.7, rotate: -9 },
+        { x: 0.88, y: 0.52, scaleOffset: -0.55, rotate: 8 },
+      ],
+      settle: { dropPx: 16, scaleOffset: -0.16, rotate: -3 },
+      release: { scaleOffset: -0.52, rotate: 10 },
+      arrivalHopPx: [4, -3],
+    },
+    "the original Swole should still fly exactly the path he always has",
+  );
+
+  // Football runs a play, so he starts low at the line and works upfield rather
+  // than bouncing between the same two corners.
+  const footballRoam = SWOLE_BEARIES.football.motion.roam;
+  assert.ok(
+    footballRoam[0].y > footballRoam[1].y
+      && footballRoam[1].y > footballRoam[2].y
+      && footballRoam[2].y > footballRoam[3].y,
+    "Football should rise through the play instead of sweeping level",
+  );
+  assert.ok(
+    SWOLE_BEARIES.football.motion.arrivalHopPx.every((hop) => hop < 0),
+    "Football should leave the ground when he leaps into his arrival",
+  );
+
+  // Cheer climbs too, and lands her routine in the air.
+  const cheerRoam = SWOLE_BEARIES.cheer.motion.roam;
+  assert.ok(
+    Math.min(cheerRoam[2].y, cheerRoam[3].y) < Math.min(cheerRoam[0].y, cheerRoam[1].y),
+    "Cheer should finish her routine higher than she started it",
+  );
+
+  // A marcher holds his line: level pairs and no tilt.
+  const bandRoam = SWOLE_BEARIES.band.motion.roam;
+  assert.equal(bandRoam[0].y, bandRoam[1].y);
+  assert.equal(bandRoam[2].y, bandRoam[3].y);
+  assert.ok(
+    bandRoam.every((step) => step.rotate === 0),
+    "the drummer should stay upright",
+  );
+
   const classicPoses = SWOLE_BEARIES.classic.poses;
   assert.deepEqual(
     Object.fromEntries(
@@ -733,24 +812,33 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
   const homeStart = getKeyframeStep(roamingKeyframes, 0);
   assert.match(homeStart, /var\(--swole-home-x\)/);
   assert.match(homeStart, /var\(--swole-home-y\)/);
-  for (const [percent, horizontal, vertical] of [
-    [8, "left", "left"],
-    [19, "right", "right"],
-    [70, "left", "left"],
-    [81, "right", "right"],
-  ]) {
+  // The four free waypoints are the costume's own; the shared keyframes only
+  // say when they happen, never where.
+  for (const [percent, index] of [[8, 1], [19, 2], [70, 3], [81, 4]]) {
     const step = getKeyframeStep(roamingKeyframes, percent);
-    assert.match(step, new RegExp(`var\\(--swole-sweep-${horizontal}-x\\)`));
-    assert.match(step, new RegExp(`var\\(--swole-sweep-${vertical}-y\\)`));
+    for (const axis of ["x", "y", "scale", "rotate"]) {
+      assert.match(step, new RegExp(`var\\(--swole-step-${index}-${axis}\\)`));
+    }
   }
   for (const percent of [33.1, 45]) {
     const catchStep = getKeyframeStep(roamingKeyframes, percent);
     assert.match(catchStep, /var\(--swole-catch-anchor-x\)/);
     assert.match(catchStep, /var\(--swole-catch-anchor-y\)/);
   }
+  const settleStep = getKeyframeStep(roamingKeyframes, 45);
+  assert.match(settleStep, /var\(--swole-settle-drop\)/);
+  assert.match(settleStep, /var\(--swole-settle-scale\)/);
+  assert.match(settleStep, /var\(--swole-settle-rotate\)/);
   const throwStep = getKeyframeStep(roamingKeyframes, 58);
   assert.match(throwStep, /var\(--swole-throw-x\)/);
   assert.match(throwStep, /var\(--swole-throw-y\)/);
+  assert.match(throwStep, /var\(--swole-release-scale\)/);
+  assert.match(throwStep, /var\(--swole-release-rotate\)/);
+
+  const arrivalKeyframes = styles.match(/@keyframes swoleScreenPowerUp\s*\{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(arrivalKeyframes);
+  assert.match(getKeyframeStep(arrivalKeyframes, 48), /var\(--swole-arrival-hop-1\)/);
+  assert.match(getKeyframeStep(arrivalKeyframes, 56), /var\(--swole-arrival-hop-2\)/);
 
   const starCatch = getKeyframeStep(starFlightKeyframes, 34);
   assert.match(starCatch, /var\(--swole-catch-x\)/);
@@ -889,8 +977,11 @@ test("Swole uses viewport geometry to catch stars and throw them toward awarded 
   assert.match(bearcat, /targetNode\?\.getBoundingClientRect\(\)/);
   assert.match(bearcat, /const targetX = clamp\([\s\S]*targetRect\.left \+ targetRect\.width \/ 2[\s\S]*viewportWidth - 34/);
   assert.match(bearcat, /const targetY = clamp\([\s\S]*targetRect\.top \+ targetRect\.height \/ 2[\s\S]*viewportHeight - 34/);
-  assert.match(bearcat, /sweepLeftX: viewportWidth \* 0\.12/);
-  assert.match(bearcat, /sweepRightX: viewportWidth \* 0\.88/);
+  assert.match(
+    bearcat,
+    /steps: swoleBearyMotion\(swoleBearyName\)\.roam\.map\(\(step\) => \(\{[\s\S]*viewportWidth \* step\.x[\s\S]*viewportHeight \* step\.y/,
+    "the roaming waypoints should scale with the viewport, not sit at fixed pixels",
+  );
   assert.match(bearcat, /throwX: clamp\(targetCenterX, viewportWidth \* 0\.18, viewportWidth \* 0\.82\)/);
   assert.match(
     bearcat,
@@ -908,10 +999,13 @@ test("Swole uses viewport geometry to catch stars and throw them toward awarded 
     "catch-anchor-x",
     "catch-anchor-y",
     "screen-scale",
-    "sweep-left-x",
-    "sweep-left-y",
-    "sweep-right-x",
-    "sweep-right-y",
+    "settle-drop",
+    "settle-scale",
+    "settle-rotate",
+    "release-scale",
+    "release-rotate",
+    "arrival-hop-1",
+    "arrival-hop-2",
     "throw-x",
     "throw-y",
     "start-x",
@@ -924,6 +1018,13 @@ test("Swole uses viewport geometry to catch stars and throw them toward awarded 
     "target-y",
   ]) {
     assert.match(bearcat, new RegExp(`--swole-${variable}`));
+  }
+  // The four waypoint variables are emitted per step rather than written out.
+  for (const axis of ["x", "y", "scale", "rotate"]) {
+    assert.match(
+      bearcat,
+      new RegExp(`--swole-step-\\$\\{index \\+ 1\\}-${axis}`),
+    );
   }
 });
 

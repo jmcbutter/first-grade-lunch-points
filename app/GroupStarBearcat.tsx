@@ -16,6 +16,7 @@ import {
   poseRegistrationPercent,
   SWOLE_POSE_SCENE_MS,
   swoleBeary,
+  swoleBearyMotion,
   swoleSpriteSources,
   type SwoleBearyName,
   type SwoleScreenMode,
@@ -46,6 +47,13 @@ type ThrowPath = {
   delay: number;
 };
 
+type SwoleMotionPoint = {
+  x: number;
+  y: number;
+  scaleOffset: number;
+  rotate: number;
+};
+
 type SwoleScreenLayout = {
   homeX: number;
   homeY: number;
@@ -55,10 +63,7 @@ type SwoleScreenLayout = {
   catchMouthX: number;
   catchMouthY: number;
   screenScale: number;
-  sweepLeftX: number;
-  sweepLeftY: number;
-  sweepRightX: number;
-  sweepRightY: number;
+  steps: SwoleMotionPoint[];
   throwX: number;
   throwY: number;
   paths: ThrowPath[];
@@ -192,10 +197,19 @@ function SwoleScreenFigure({
         "--swole-catch-anchor-x": `${layout.catchAnchorX}px`,
         "--swole-catch-anchor-y": `${layout.catchAnchorY}px`,
         "--swole-screen-scale": layout.screenScale,
-        "--swole-sweep-left-x": `${layout.sweepLeftX}px`,
-        "--swole-sweep-left-y": `${layout.sweepLeftY}px`,
-        "--swole-sweep-right-x": `${layout.sweepRightX}px`,
-        "--swole-sweep-right-y": `${layout.sweepRightY}px`,
+        ...Object.fromEntries(layout.steps.flatMap((step, index) => [
+          [`--swole-step-${index + 1}-x`, `${step.x}px`],
+          [`--swole-step-${index + 1}-y`, `${step.y}px`],
+          [`--swole-step-${index + 1}-scale`, step.scaleOffset],
+          [`--swole-step-${index + 1}-rotate`, `${step.rotate}deg`],
+        ])),
+        "--swole-settle-drop": `${beary.motion.settle.dropPx}px`,
+        "--swole-settle-scale": beary.motion.settle.scaleOffset,
+        "--swole-settle-rotate": `${beary.motion.settle.rotate}deg`,
+        "--swole-release-scale": beary.motion.release.scaleOffset,
+        "--swole-release-rotate": `${beary.motion.release.rotate}deg`,
+        "--swole-arrival-hop-1": `${beary.motion.arrivalHopPx[0]}px`,
+        "--swole-arrival-hop-2": `${beary.motion.arrivalHopPx[1]}px`,
         "--swole-throw-x": `${layout.throwX}px`,
         "--swole-throw-y": `${layout.throwY}px`,
         "--bearcat-frame-scale": beary.visuals.frameScale,
@@ -369,10 +383,14 @@ export function GroupStarBearcat({
         catchMouthX,
         catchMouthY,
         screenScale,
-        sweepLeftX: viewportWidth * 0.12,
-        sweepLeftY: viewportHeight * 0.88,
-        sweepRightX: viewportWidth * 0.88,
-        sweepRightY: viewportHeight * 0.7,
+        // Each costume's flight path is stated as viewport fractions, so the
+        // same story plays on a phone and on a cafeteria projector.
+        steps: swoleBearyMotion(swoleBearyName).roam.map((step) => ({
+          x: clamp(viewportWidth * step.x, 40, viewportWidth - 40),
+          y: clamp(viewportHeight * step.y, 80, viewportHeight - 20),
+          scaleOffset: step.scaleOffset,
+          rotate: step.rotate,
+        })),
         throwX: clamp(targetCenterX, viewportWidth * 0.18, viewportWidth * 0.82),
         throwY: viewportHeight * 0.78,
         paths: targets,
