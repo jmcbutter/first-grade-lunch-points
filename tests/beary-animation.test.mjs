@@ -456,7 +456,7 @@ test("every stage has an in-bounds mouth target that rises with Beary's visible 
 test("every Swole Beary keeps the shared catch-and-throw waypoints", async () => {
   const [{
     DEFAULT_SWOLE_BEARY,
-    poseHeadOffsetX,
+    poseAnchorOffsetX,
     SWOLE_BEARIES,
     SWOLE_BEARY_ORDER,
     SWOLE_POSE_NAMES,
@@ -537,7 +537,7 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
 
       // Registration should hold every head on one centre line, or the figure
       // slides sideways as the frames swap.
-      const offsets = timeline.map(({ pose }) => poseHeadOffsetX(beary.poses[pose]));
+      const offsets = timeline.map(({ pose }) => poseAnchorOffsetX(beary.poses[pose]));
       for (let index = 1; index < offsets.length; index += 1) {
         assert.ok(
           Math.abs(offsets[index] - offsets[index - 1]) <= 18,
@@ -687,28 +687,49 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     { pose: "closed", startPercent: 81, endPercent: 100 },
   ], "the classic action should match the first sprite sequence from commit 4fd61e2");
 
-  // A costume with its own sprite sheet has to tell its own story rather than
-  // reskinning the classic one.
+  // Every costume now has its own sprite sheet, and each has to tell its own
+  // story rather than reskinning the classic one.
   const classicAction = SWOLE_BEARIES.classic.timelines.action.map(({ pose }) => pose);
-  for (const name of ["cheer", "football"]) {
+  const actionStories = new Map();
+  for (const name of SWOLE_BEARY_ORDER) {
+    actionStories.set(name, SWOLE_BEARIES[name].timelines.action.map(({ pose }) => pose).join(">"));
+  }
+  for (const name of ["cheer", "band", "football"]) {
     assert.notDeepEqual(
       SWOLE_BEARIES[name].timelines.action.map(({ pose }) => pose),
       classicAction,
-      `${name} should get her or his own celebration, not the classic one in a new outfit`,
+      `${name} should get its own celebration, not the classic one in a new outfit`,
     );
   }
+
+  const spriteCounts = { classic: 8, cheer: 7, band: 6, football: 6 };
+  for (const [name, count] of Object.entries(spriteCounts)) {
+    assert.equal(
+      new Set(Object.values(SWOLE_BEARIES[name].poses).map(({ src }) => src)).size,
+      count,
+      `${name} should use all ${count} of its sprites and no others`,
+    );
+  }
+
+  // Cheer runs a tumbling pass: lunge, handstand, land facing front to take the
+  // star, recover, cartwheel, flip it away, and stick the landing.
   assert.deepEqual(
     SWOLE_BEARIES.cheer.timelines.action.map(({ pose }) => pose),
     ["power-up", "punch", "open", "gulp", "windup", "throw", "victory", "closed"],
   );
   assert.deepEqual(
     SWOLE_BEARIES.cheer.timelines.arrival.map(({ pose }) => pose),
-    ["closed", "power-up", "punch", "victory", "closed"],
+    ["power-up", "punch", "throw", "victory", "closed"],
   );
-  assert.equal(
-    new Set(Object.values(SWOLE_BEARIES.cheer.poses).map(({ src }) => src)).size,
-    5,
-    "Cheer should use all five of her sprites and no others",
+
+  assert.deepEqual(
+    SWOLE_BEARIES.band.timelines.action.map(({ pose }) => pose),
+    ["power-up", "punch", "open", "gulp", "windup", "throw", "closed"],
+    "Band should roll, flourish, catch the star overhead, then strike it away",
+  );
+  assert.deepEqual(
+    SWOLE_BEARIES.band.timelines.arrival.map(({ pose }) => pose),
+    ["power-up", "punch", "victory", "closed"],
   );
 
   assert.deepEqual(
@@ -720,22 +741,21 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     SWOLE_BEARIES.football.timelines.arrival.map(({ pose }) => pose),
     ["power-up", "punch", "victory"],
   );
-  assert.equal(
-    new Set(Object.values(SWOLE_BEARIES.football.poses).map(({ src }) => src)).size,
-    6,
-    "Football should use all six of his sprites and no others",
-  );
-  // Marching Band is still a single still; when his sprites land, only the
-  // manifest should have to change.
-  const bandSources = new Set(
-    Object.values(SWOLE_BEARIES.band.poses).map(({ src }) => src),
-  );
-  assert.equal(bandSources.size, 1, "band is still drawn from one still");
-  assert.equal(
-    [...bandSources][0],
-    SWOLE_BEARIES.band.portrait.src,
-    "band should reuse the artwork the teacher picked from",
-  );
+
+  // The picker has to show the artwork the board will actually use, or a
+  // teacher chooses one Beary and a different one turns up.
+  for (const name of SWOLE_BEARY_ORDER) {
+    const beary = SWOLE_BEARIES[name];
+    const own = new Set([
+      ...Object.values(beary.poses).map(({ src }) => src),
+      beary.stageFrames.closed.src,
+      beary.stageFrames.open.src,
+    ]);
+    assert.ok(
+      own.has(beary.portrait.src),
+      `${name}'s picker portrait should come from its own sprite set`,
+    );
+  }
 
   // The sidebar contains both frames in one box, so a costume whose two frames
   // disagree on shape would make Beary resize when they swap. (Swole's resting
@@ -771,22 +791,45 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     assert.equal(metadata.width, asset.width, `${src} should match its declared width`);
     assert.equal(metadata.height, asset.height, `${src} should match its declared height`);
     assert.equal(metadata.hasAlpha, true, `${src} should keep a transparent background`);
-    if (asset.headCenterX !== undefined) {
+    if (asset.anchorCenterX !== undefined) {
       assert.ok(
-        asset.headCenterX > 0 && asset.headCenterX < asset.width,
-        `${src} should declare a head inside its canvas`,
+        asset.anchorCenterX > 0 && asset.anchorCenterX < asset.width,
+        `${src} should declare an anchor inside its canvas`,
       );
     }
   }
 
-  // The classic sprites are plain enough to measure, which keeps the declared
-  // head centres honest for the one costume that can be checked automatically.
+  // Classic anchors on his face, and his sprites are plain enough to measure,
+  // which keeps the declared anchors honest for the one costume that can be
+  // checked automatically.
   for (const pose of SWOLE_POSE_NAMES) {
     const asset = classicPoses[pose];
     const measured = await measureSwoleFaceCenterX(asset);
     assert.ok(
-      Math.abs(measured - asset.headCenterX) <= 2,
-      `classic ${pose} declares headCenterX ${asset.headCenterX} but measures ${measured.toFixed(1)}`,
+      Math.abs(measured - asset.anchorCenterX) <= 2,
+      `classic ${pose} declares anchorCenterX ${asset.anchorCenterX} but measures ${measured.toFixed(1)}`,
+    );
+  }
+
+  // Cheer tumbles, so her poses anchor on the middle of her artwork instead of
+  // her head; that anchor has to match what is actually drawn on the canvas.
+  for (const [pose, asset] of Object.entries(SWOLE_BEARIES.cheer.poses)) {
+    const { data, info } = await sharp(
+      await readFile(new URL(`../public${asset.src}`, import.meta.url)),
+    ).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let minX = info.width;
+    let maxX = -1;
+    for (let y = 0; y < info.height; y += 1) {
+      for (let x = 0; x < info.width; x += 1) {
+        if (data[(y * info.width + x) * 4 + 3] <= 16) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+    const drawnCentre = (minX + maxX) / 2;
+    assert.ok(
+      Math.abs(drawnCentre - asset.anchorCenterX) <= 2,
+      `cheer ${pose} declares anchorCenterX ${asset.anchorCenterX} but its artwork centres on ${drawnCentre.toFixed(1)}`,
     );
   }
 

@@ -13,6 +13,10 @@ import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 
 const TOP_FRACTION = Number(process.env.TOP_FRACTION ?? 0.3);
+/** BOX="x0,y0,x1,y1" limits the eye search to that rectangle. */
+const BOX = process.env.BOX
+  ? process.env.BOX.split(",").map(Number)
+  : null;
 
 async function measure(file) {
   const { data, info } = await sharp(await readFile(`public/${file}`))
@@ -37,7 +41,10 @@ async function measure(file) {
  * megaphone decals out of the result.
  */
 function eyePair(data, { width, height }) {
-  const limit = Math.floor(height * TOP_FRACTION);
+  const limit = BOX ? Math.min(height, BOX[3]) : Math.floor(height * TOP_FRACTION);
+  const startY = BOX ? Math.max(0, BOX[1]) : 0;
+  const startX = BOX ? Math.max(0, BOX[0]) : 0;
+  const endX = BOX ? Math.min(width, BOX[2]) : width;
   const seen = new Uint8Array(width * limit);
   const isWhite = (x, y) => {
     const o = (y * width + x) * 4;
@@ -46,8 +53,8 @@ function eyePair(data, { width, height }) {
       && Math.max(r, g, b) - Math.min(r, g, b) < 30;
   };
   const blobs = [];
-  for (let y = 0; y < limit; y += 1) {
-    for (let x = 0; x < width; x += 1) {
+  for (let y = startY; y < limit; y += 1) {
+    for (let x = startX; x < endX; x += 1) {
       if (seen[y * width + x] || !isWhite(x, y)) continue;
       const stack = [[x, y]];
       seen[y * width + x] = 1;
@@ -63,7 +70,7 @@ function eyePair(data, { width, height }) {
         if (cy > maxY) maxY = cy;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = cx + dx, ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= limit) continue;
+          if (nx < startX || ny < startY || nx >= endX || ny >= limit) continue;
           if (seen[ny * width + nx] || !isWhite(nx, ny)) continue;
           seen[ny * width + nx] = 1;
           stack.push([nx, ny]);
@@ -81,14 +88,15 @@ function eyePair(data, { width, height }) {
   for (let i = 0; i < blobs.length; i += 1) {
     for (let j = i + 1; j < blobs.length; j += 1) {
       const [a, b] = [blobs[i], blobs[j]];
-      const gap = Math.abs(a.cx - b.cx);
-      const drop = Math.abs(a.cy - b.cy);
+      // Beary tumbles, so the pair can sit at any angle: measure the gap along
+      // the eye axis rather than assuming the two are level.
+      const gap = Math.hypot(a.cx - b.cx, a.cy - b.cy);
       const sizeRatio = Math.min(a.n, b.n) / Math.max(a.n, b.n);
       if (
-        drop > 0.2 * gap || gap < width * 0.06 || gap > width * 0.16
+        gap < width * 0.06 || gap > width * 0.16
         || sizeRatio < 0.55 || Math.max(a.w, b.w) > width * 0.08
       ) continue;
-      const score = (a.n + b.n) * sizeRatio - drop * 8;
+      const score = (a.n + b.n) * sizeRatio;
       if (!best || score > best.score) {
         best = { score, midX: (a.cx + b.cx) / 2, midY: (a.cy + b.cy) / 2, gap };
       }

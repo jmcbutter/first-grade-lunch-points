@@ -16,12 +16,15 @@ export type SwolePoseAsset = {
   height: number;
   visualScale: number;
   /**
-   * Measured centre of the head on this canvas, in source pixels. Read it with
+   * The feature this pose lines up on, in source pixels across the canvas.
+   * A costume that stays upright anchors on its head so the face holds still;
+   * one that tumbles anchors on the middle of its artwork instead, because a
+   * cartwheel pivoting around its head reads as broken. Read both with
    * `node scripts/measure-swole-art.mjs <file>`.
    */
-  headCenterX: number;
+  anchorCenterX: number;
   /**
-   * Source pixels of horizontal nudge that put this pose's head back on the
+   * Source pixels of horizontal nudge that put this pose's anchor back on the
    * Beary's shared centre line once `visualScale` has been applied.
    */
   registrationOffsetX: number;
@@ -137,7 +140,8 @@ export const SWOLE_POSE_SCENE_MS: Record<SwoleScreenMode, number> = {
 };
 
 const CLASSIC_SPRITE = { width: 1536, height: 1536 } as const;
-const VARIANT_SPRITE = { width: 1122, height: 1402 } as const;
+const CHEER_SPRITE = { width: 1122, height: 1402 } as const;
+const BAND_SPRITE = { width: 1024, height: 1536 } as const;
 const FOOTBALL_SPRITE = { width: 1086, height: 1448 } as const;
 
 export const SWOLE_BEARIES = {
@@ -173,56 +177,56 @@ export const SWOLE_BEARIES = {
       closed: {
         src: "/beary-swole-sprite-closed.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 769,
+        anchorCenterX: 769,
         visualScale: 1,
         registrationOffsetX: 0,
       },
       open: {
         src: "/beary-swole-sprite-open.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 778.8,
+        anchorCenterX: 778.8,
         visualScale: 1,
         registrationOffsetX: -10,
       },
       "power-up": {
         src: "/beary-swole-sprite-power-up.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 773.8,
+        anchorCenterX: 773.8,
         visualScale: 1.1,
         registrationOffsetX: -5,
       },
       gulp: {
         src: "/beary-swole-sprite-gulp.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 764.1,
+        anchorCenterX: 764.1,
         visualScale: 1.1,
         registrationOffsetX: 5,
       },
       windup: {
         src: "/beary-swole-sprite-windup.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 744,
+        anchorCenterX: 744,
         visualScale: 1.1,
         registrationOffsetX: 25,
       },
       punch: {
         src: "/beary-swole-sprite-punch.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 769.6,
+        anchorCenterX: 769.6,
         visualScale: 1.1,
         registrationOffsetX: -1,
       },
       throw: {
         src: "/beary-swole-sprite-throw.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 840.4,
+        anchorCenterX: 840.4,
         visualScale: 1.1,
         registrationOffsetX: -71,
       },
       victory: {
         src: "/beary-swole-sprite-victory.webp",
         ...CLASSIC_SPRITE,
-        headCenterX: 793.4,
+        anchorCenterX: 793.4,
         visualScale: 1.1,
         registrationOffsetX: -24,
       },
@@ -246,106 +250,106 @@ export const SWOLE_BEARIES = {
   cheer: {
     name: "cheer",
     label: "Cheer Swole Beary",
-    description: "Megaphone up, fists high, and a jump for every star.",
-    portrait: { src: "/beary-swole-cheer.webp", width: 1122, height: 1402 },
-    // Sprites 5 and 3 share a head position, so the chomp does not slide sideways.
+    description: "A tumbling pass: cartwheel, handstand, flip, and a big finish.",
+    portrait: { src: "/beary-swole-cheer-sprite-4.webp", ...CHEER_SPRITE },
+    // Her set is a tumbling run, not an idle with a jaw to flip, so the sidebar
+    // rests on the one planted, forward-facing frame.
     stageFrames: {
-      closed: { src: "/beary-swole-cheer-sprite-5.webp", ...VARIANT_SPRITE },
-      open: { src: "/beary-swole-cheer-sprite-3.webp", ...VARIANT_SPRITE },
+      closed: { src: "/beary-swole-cheer-sprite-4.webp", ...CHEER_SPRITE },
+      open: { src: "/beary-swole-cheer-sprite-4.webp", ...CHEER_SPRITE },
     },
     visuals: {
       growth: 1.6,
-      frameScale: 0.92,
-      mouthOffsetX: -1.8,
-      mouthDistanceFromBottom: 150.9,
-      sceneOffsetX: 2.8,
+      frameScale: 1.02,
+      mouthOffsetX: 41.8,
+      mouthDistanceFromBottom: 163.3,
+      sceneOffsetX: -2.4,
     },
-    // Registration keeps every head on sprite 5's centre line after its scale;
-    // sprite 5 is also the resting frame the mouth anchor above was measured on.
-    // A cheer routine: every waypoint is a hop, and each one lands higher than
-    // the last, finishing in the air rather than back on the floor.
+    // A cartwheel that pivoted around its head would look broken, so her poses
+    // register on the middle of her artwork and she tumbles in place.
     motion: {
       roam: [
-        { x: 0.22, y: 0.78, scaleOffset: -0.55, rotate: -9 },
-        { x: 0.78, y: 0.7, scaleOffset: -0.4, rotate: 9 },
-        { x: 0.18, y: 0.64, scaleOffset: -0.7, rotate: -13 },
-        { x: 0.82, y: 0.58, scaleOffset: -0.6, rotate: 13 },
+        { x: 0.2, y: 0.86, scaleOffset: -0.55, rotate: -6 },
+        { x: 0.42, y: 0.84, scaleOffset: -0.45, rotate: 0 },
+        { x: 0.72, y: 0.7, scaleOffset: -0.55, rotate: 10 },
+        { x: 0.5, y: 0.62, scaleOffset: -0.4, rotate: 0 },
       ],
-      settle: { dropPx: 22, scaleOffset: -0.18, rotate: -5 },
+      settle: { dropPx: 14, scaleOffset: -0.14, rotate: -4 },
       release: { scaleOffset: -0.5, rotate: 12 },
-      arrivalHopPx: [-45, -25],
+      arrivalHopPx: [-40, -20],
     },
     poses: {
       closed: {
-        src: "/beary-swole-cheer-sprite-1.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 551.6,
+        src: "/beary-swole-cheer-sprite-7.webp",
+        ...CHEER_SPRITE,
+        anchorCenterX: 510.5,
         visualScale: 1,
-        registrationOffsetX: 7,
+        registrationOffsetX: 67,
       },
       open: {
-        src: "/beary-swole-cheer-sprite-3.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 565,
+        src: "/beary-swole-cheer-sprite-4.webp",
+        ...CHEER_SPRITE,
+        anchorCenterX: 577.5,
         visualScale: 1,
-        registrationOffsetX: -6,
+        registrationOffsetX: 0,
       },
       "power-up": {
-        src: "/beary-swole-cheer-sprite-2.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 580.5,
+        src: "/beary-swole-cheer-sprite-1.webp",
+        ...CHEER_SPRITE,
+        anchorCenterX: 560.5,
         visualScale: 1.08,
-        registrationOffsetX: -23,
+        registrationOffsetX: 17,
       },
       gulp: {
         src: "/beary-swole-cheer-sprite-5.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 558.7,
+        ...CHEER_SPRITE,
+        anchorCenterX: 563.5,
         visualScale: 1.08,
-        registrationOffsetX: 0,
+        registrationOffsetX: 14,
       },
       windup: {
-        src: "/beary-swole-cheer-sprite-2.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 580.5,
+        src: "/beary-swole-cheer-sprite-3.webp",
+        ...CHEER_SPRITE,
+        anchorCenterX: 556.5,
         visualScale: 1.08,
-        registrationOffsetX: -23,
+        registrationOffsetX: 21,
       },
       punch: {
-        src: "/beary-swole-cheer-sprite-4.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 598,
+        src: "/beary-swole-cheer-sprite-2.webp",
+        ...CHEER_SPRITE,
+        anchorCenterX: 562.5,
         visualScale: 1.08,
-        registrationOffsetX: -42,
+        registrationOffsetX: 15,
       },
       throw: {
-        src: "/beary-swole-cheer-sprite-4.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 598,
+        src: "/beary-swole-cheer-sprite-6.webp",
+        width: 1140,
+        height: 1380,
+        anchorCenterX: 559.5,
         visualScale: 1.08,
-        registrationOffsetX: -42,
+        registrationOffsetX: 28,
       },
       victory: {
-        src: "/beary-swole-cheer-sprite-3.webp",
-        ...VARIANT_SPRITE,
-        headCenterX: 565,
+        src: "/beary-swole-cheer-sprite-7.webp",
+        ...CHEER_SPRITE,
+        anchorCenterX: 510.5,
         visualScale: 1.08,
-        registrationOffsetX: -7,
+        registrationOffsetX: 71,
       },
     },
     timelines: {
       arrival: [
-        { pose: "closed", startPercent: 0, endPercent: 12 },
-        { pose: "power-up", startPercent: 12, endPercent: 45 },
-        { pose: "punch", startPercent: 45, endPercent: 72 },
-        { pose: "victory", startPercent: 72, endPercent: 88 },
-        { pose: "closed", startPercent: 88, endPercent: 100 },
+        { pose: "power-up", startPercent: 0, endPercent: 28 },
+        { pose: "punch", startPercent: 28, endPercent: 52 },
+        { pose: "throw", startPercent: 52, endPercent: 74 },
+        { pose: "victory", startPercent: 74, endPercent: 90 },
+        { pose: "closed", startPercent: 90, endPercent: 100 },
       ],
       action: [
-        { pose: "power-up", startPercent: 0, endPercent: 20 },
-        { pose: "punch", startPercent: 20, endPercent: 33.1 },
-        { pose: "open", startPercent: 33.1, endPercent: 35.5 },
-        { pose: "gulp", startPercent: 35.5, endPercent: 45 },
+        { pose: "power-up", startPercent: 0, endPercent: 16 },
+        { pose: "punch", startPercent: 16, endPercent: 33.1 },
+        { pose: "open", startPercent: 33.1, endPercent: 37 },
+        { pose: "gulp", startPercent: 37, endPercent: 45 },
         { pose: "windup", startPercent: 45, endPercent: 58 },
         { pose: "throw", startPercent: 58, endPercent: 81 },
         { pose: "victory", startPercent: 81, endPercent: 92 },
@@ -356,42 +360,104 @@ export const SWOLE_BEARIES = {
   band: {
     name: "band",
     label: "Marching Band Swole Beary",
-    description: "Drumline shako and snare. Still waiting on his pose sprites.",
-    portrait: { src: "/beary-swole-band.webp", width: 1122, height: 1402 },
+    description: "Drumline cadence: march it in, catch the star, and hit it away.",
+    portrait: { src: "/beary-swole-band-sprite-1.webp", ...BAND_SPRITE },
+    // Every frame of his set is mid-shout, so the sidebar rests on his march.
     stageFrames: {
-      closed: { src: "/beary-swole-band.webp", ...VARIANT_SPRITE },
-      open: { src: "/beary-swole-band.webp", ...VARIANT_SPRITE },
+      closed: { src: "/beary-swole-band-sprite-1.webp", ...BAND_SPRITE },
+      open: { src: "/beary-swole-band-sprite-1.webp", ...BAND_SPRITE },
     },
     visuals: {
       growth: 1.6,
       frameScale: 0.88,
-      mouthOffsetX: 2.5,
-      mouthDistanceFromBottom: 136.8,
-      sceneOffsetX: -0.5,
+      mouthOffsetX: -3,
+      mouthDistanceFromBottom: 139.7,
+      sceneOffsetX: -0.2,
     },
-    // A marcher holds his line: level, upright, and evenly paced side to side.
+    // A marcher holds his line: level pairs, no tilt, an even pace across.
     motion: {
       roam: [
-        { x: 0.24, y: 0.82, scaleOffset: -0.6, rotate: 0 },
-        { x: 0.76, y: 0.82, scaleOffset: -0.45, rotate: 0 },
-        { x: 0.26, y: 0.74, scaleOffset: -0.6, rotate: 0 },
-        { x: 0.74, y: 0.74, scaleOffset: -0.5, rotate: 0 },
+        { x: 0.24, y: 0.84, scaleOffset: -0.55, rotate: 0 },
+        { x: 0.74, y: 0.84, scaleOffset: -0.45, rotate: 0 },
+        { x: 0.26, y: 0.76, scaleOffset: -0.55, rotate: 0 },
+        { x: 0.74, y: 0.76, scaleOffset: -0.45, rotate: 0 },
       ],
-      settle: { dropPx: 12, scaleOffset: -0.14, rotate: 0 },
-      release: { scaleOffset: -0.5, rotate: 6 },
-      arrivalHopPx: [6, -4],
+      settle: { dropPx: 12, scaleOffset: -0.12, rotate: 0 },
+      release: { scaleOffset: -0.48, rotate: 5 },
+      arrivalHopPx: [8, -5],
     },
-    poses: singleArtPoses("/beary-swole-band.webp", 12.4),
+    // He stays upright throughout, so his poses register on his head and his
+    // catch frame carries its mouth the same distance below it as his march.
+    poses: {
+      closed: {
+        src: "/beary-swole-band-sprite-1.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 485.3,
+        visualScale: 1,
+        registrationOffsetX: 0,
+      },
+      open: {
+        src: "/beary-swole-band-sprite-4.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 515.9,
+        visualScale: 1,
+        registrationOffsetX: -31,
+      },
+      "power-up": {
+        src: "/beary-swole-band-sprite-5.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 438,
+        visualScale: 1.08,
+        registrationOffsetX: 53,
+      },
+      gulp: {
+        src: "/beary-swole-band-sprite-1.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 485.3,
+        visualScale: 1.08,
+        registrationOffsetX: 2,
+      },
+      windup: {
+        src: "/beary-swole-band-sprite-2.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 532.1,
+        visualScale: 1.08,
+        registrationOffsetX: -48,
+      },
+      punch: {
+        src: "/beary-swole-band-sprite-6.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 476.3,
+        visualScale: 1.08,
+        registrationOffsetX: 12,
+      },
+      throw: {
+        src: "/beary-swole-band-sprite-3.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 577.3,
+        visualScale: 1.08,
+        registrationOffsetX: -97,
+      },
+      victory: {
+        src: "/beary-swole-band-sprite-4.webp",
+        ...BAND_SPRITE,
+        anchorCenterX: 515.9,
+        visualScale: 1.08,
+        registrationOffsetX: -31,
+      },
+    },
     timelines: {
       arrival: [
-        { pose: "power-up", startPercent: 0, endPercent: 45 },
-        { pose: "windup", startPercent: 45, endPercent: 88 },
+        { pose: "power-up", startPercent: 0, endPercent: 40 },
+        { pose: "punch", startPercent: 40, endPercent: 70 },
+        { pose: "victory", startPercent: 70, endPercent: 88 },
         { pose: "closed", startPercent: 88, endPercent: 100 },
       ],
       action: [
-        { pose: "power-up", startPercent: 0, endPercent: 33.1 },
-        { pose: "open", startPercent: 33.1, endPercent: 35.5 },
-        { pose: "gulp", startPercent: 35.5, endPercent: 45 },
+        { pose: "power-up", startPercent: 0, endPercent: 20 },
+        { pose: "punch", startPercent: 20, endPercent: 33.1 },
+        { pose: "open", startPercent: 33.1, endPercent: 37 },
+        { pose: "gulp", startPercent: 37, endPercent: 45 },
         { pose: "windup", startPercent: 45, endPercent: 58 },
         { pose: "throw", startPercent: 58, endPercent: 81 },
         { pose: "closed", startPercent: 81, endPercent: 100 },
@@ -402,7 +468,7 @@ export const SWOLE_BEARIES = {
     name: "football",
     label: "Football Swole Beary",
     description: "Snap, carry, and launch the star downfield like a game ball.",
-    portrait: { src: "/beary-swole-football.webp", width: 1122, height: 1402 },
+    portrait: { src: "/beary-swole-football-sprite-6.webp", ...FOOTBALL_SPRITE },
     // The helmet facemask hides his mouth in every sprite, so there is no jaw to
     // flip: the sidebar rests on his flex, and the "open" frame is the one where
     // he secures the ball.
@@ -436,56 +502,56 @@ export const SWOLE_BEARIES = {
       closed: {
         src: "/beary-swole-football-sprite-6.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 551.2,
+        anchorCenterX: 551.2,
         visualScale: 1,
         registrationOffsetX: 0,
       },
       open: {
         src: "/beary-swole-football-sprite-2.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 568.4,
+        anchorCenterX: 568.4,
         visualScale: 1,
         registrationOffsetX: -17,
       },
       "power-up": {
         src: "/beary-swole-football-sprite-1.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 566.4,
+        anchorCenterX: 566.4,
         visualScale: 1.08,
         registrationOffsetX: -17,
       },
       gulp: {
         src: "/beary-swole-football-sprite-3.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 699.3,
+        anchorCenterX: 699.3,
         visualScale: 1.08,
         registrationOffsetX: -161,
       },
       windup: {
         src: "/beary-swole-football-sprite-4.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 497.1,
+        anchorCenterX: 497.1,
         visualScale: 1.08,
         registrationOffsetX: 58,
       },
       punch: {
         src: "/beary-swole-football-sprite-5.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 567.7,
+        anchorCenterX: 567.7,
         visualScale: 1.08,
         registrationOffsetX: -18,
       },
       throw: {
         src: "/beary-swole-football-sprite-5.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 567.7,
+        anchorCenterX: 567.7,
         visualScale: 1.08,
         registrationOffsetX: -18,
       },
       victory: {
         src: "/beary-swole-football-sprite-6.webp",
         ...FOOTBALL_SPRITE,
-        headCenterX: 551.2,
+        anchorCenterX: 551.2,
         visualScale: 1.08,
         registrationOffsetX: -1,
       },
@@ -512,27 +578,6 @@ export const SWOLE_BEARIES = {
 } as const satisfies Record<SwoleBearyName, SwoleBearyDefinition>;
 
 /**
- * A Beary drawn as one still keeps the full pose vocabulary so the scene, the
- * timelines and the tests behave exactly as they will once its sprites land.
- * `headOffsetX` is the head's distance from the canvas centre, which is all the
- * registration needed to cancel the emphasis scale on the action poses.
- */
-function singleArtPoses(src: string, headOffsetX: number) {
-  return Object.fromEntries(
-    SWOLE_POSE_NAMES.map((pose) => {
-      const visualScale = pose === "closed" || pose === "open" ? 1 : 1.08;
-      return [pose, {
-        src,
-        ...VARIANT_SPRITE,
-        headCenterX: VARIANT_SPRITE.width / 2 + headOffsetX,
-        visualScale,
-        registrationOffsetX: Math.round(headOffsetX - headOffsetX * visualScale),
-      }];
-    }),
-  ) as Record<SwolePoseName, SwolePoseAsset>;
-}
-
-/**
  * `.group-star-bearcat__art` and `.swole-screen-scene__figure` in globals.css.
  * Every frame is `object-fit: contain` inside this box, so a source pixel is
  * worth `containScale` box pixels — the square classic sprites are limited by
@@ -553,12 +598,12 @@ export function poseRegistrationPercent(asset: SwolePoseAsset) {
 }
 
 /**
- * Where this pose's head lands relative to the Beary's centre line, in source
+ * Where this pose's anchor lands relative to the Beary's centre line, in source
  * pixels, after its emphasis scale and registration nudge. Poses in one
  * timeline should agree, or the figure jerks sideways between frames.
  */
-export function poseHeadOffsetX(asset: SwolePoseAsset) {
-  return (asset.headCenterX - asset.width / 2) * asset.visualScale
+export function poseAnchorOffsetX(asset: SwolePoseAsset) {
+  return (asset.anchorCenterX - asset.width / 2) * asset.visualScale
     + asset.registrationOffsetX;
 }
 
