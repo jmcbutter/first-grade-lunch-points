@@ -60,35 +60,44 @@ The scoreboard is not stored in the browser. During local development, Wrangler 
 Open **Beary's stages** in the teacher corner and pick a costume under *Which Swole
 Beary shows up?*. The choice is shared by every lunch group, it only changes the last
 stage, and the projected board picks it up within about a second of saving without a
-reload. Classic, Cheer, and Football have full sprite sets; Marching Band is drawn from a
-single still until his pose sprites are made, so he moves around the screen but holds
-one pose.
+reload. All four have their own sprite set and their own celebration: Classic punches
+and throws, Cheer runs a tumbling pass, the drummer marches a cadence, and Football
+runs a play.
 
 ### Adding poses to a Beary
 
 Each Beary in `app/swole-poses.ts` answers to the same eight pose names, so the
 full-screen scene, the CSS pose classes, and the shared catch-and-throw waypoints stay
-the same no matter who is on the board. To give Marching Band a real sequence, drop
-normalized WebP sprites in `public/`, then measure them:
+the same no matter who is on the board. To add a costume, drop normalized WebP sprites
+in `public/`, then measure them:
 
 ```text
-node scripts/measure-swole-art.mjs beary-swole-band-sprite-1.webp
+node scripts/measure-swole-art.mjs beary-swole-cheer-sprite-1.webp
 ```
 
-Put the reported `headCenterX` in that Beary's pose entry and set each
-`registrationOffsetX` so every pose's head lands on the same line; the test suite fails
-if consecutive frames in a timeline would jerk sideways. A costume's `timelines` may
-tell its own story, but it has to keep an `open` pose over the star catch, finish
-`gulp` at 45%, and start `throw` at 58%, because the roaming and star-flight keyframes
-in `app/globals.css` are shared.
+Give each pose an `anchorCenterX` — the feature it lines up on — and a
+`registrationOffsetX` that puts that anchor back on the Beary's centre line once its
+`visualScale` is applied. A costume that stays upright anchors on its head so the face
+holds still; one that tumbles anchors on the middle of its artwork instead, because a
+cartwheel pivoting around its head reads as broken. Cheer is the tumbling case, the
+other three anchor on the head. The test suite fails if consecutive frames in a
+timeline would jerk sideways.
+
+A costume's `timelines` may tell its own story, but it has to keep an `open` pose over
+the star catch, finish `gulp` at 45%, and start `throw` at 58%, because the roaming and
+star-flight keyframes in `app/globals.css` are shared. Put the costume's mouth anchor
+in `visuals`, measured on the frame the sidebar rests on, and make sure the `open`
+frame carries its mouth about the same distance below its anchor — that is what lands
+the star in the right place.
 
 Where a costume flies is its own too. The shared keyframes only fix *when* Beary
 reaches the catch, the swallow, and the throw; the four waypoints either side of those
 come from that Beary's `motion.roam`, given as fractions of the viewport so the same
 path plays on a phone and on a cafeteria projector. Classic sweeps the corners, Cheer
-hops higher with each landing, the drummer holds a level line, and Football works
-upfield from a three-point stance. `y` is the figure's bottom edge, so a costume drawn
-on a tall canvas needs lower waypoints than Classic to keep its head on screen.
+tumbles across the floor before finishing high, the drummer holds a level line, and
+Football works upfield from a three-point stance. `y` is the figure's bottom edge, so a
+costume drawn on a tall canvas needs lower waypoints than Classic to keep its head on
+screen.
 
 ## Adding another avatar
 
