@@ -41,7 +41,7 @@ test("one shared password gate wraps every page and protects leaderboard data", 
   const appPasswordAt = auth.indexOf('runtimeValue("APP_PASSWORD")');
   const legacyPinAt = auth.indexOf('runtimeValue("TEACHER_PIN")');
   assert.ok(appPasswordAt >= 0 && legacyPinAt > appPasswordAt);
-  assert.match(auth, /LOCAL_DEMO_PASSWORD = "LD2026"/);
+  assert.match(auth, /LOCAL_DEMO_PASSWORD = "ldls2026"/);
   assert.match(auth, /password\.length < 4/);
   assert.match(auth, /password\.length > 128/);
   assert.match(auth, /HttpOnly; SameSite=Strict/);
