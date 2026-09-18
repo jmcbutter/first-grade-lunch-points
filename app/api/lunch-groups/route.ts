@@ -7,7 +7,7 @@ import {
 import { requireTeacher } from "@/lib/server/auth";
 import {
   getLunchGroupSetup,
-  setKidBoardLunchGroup,
+  setActiveLunchGroup,
   validLunchGroupId,
 } from "@/lib/server/lunch-stars";
 
@@ -24,25 +24,15 @@ export async function PATCH(request: Request) {
   try {
     await requireTeacher(request);
     const body = await readJsonObject(request);
-    const hasKidBoardGroup = Object.prototype.hasOwnProperty.call(
-      body,
-      "kidBoardLunchGroupId",
-    );
-    const hasLegacyActiveGroup = Object.prototype.hasOwnProperty.call(
-      body,
-      "activeLunchGroupId",
-    );
     if (
       Object.keys(body).length !== 1
-      || (!hasKidBoardGroup && !hasLegacyActiveGroup)
+      || !Object.prototype.hasOwnProperty.call(body, "activeLunchGroupId")
     ) {
-      throw new ApiError(400, "Provide only the kid board lunch group.");
+      throw new ApiError(400, "Provide only the active lunch group.");
     }
-    const lunchGroupId = validLunchGroupId(
-      hasKidBoardGroup ? body.kidBoardLunchGroupId : body.activeLunchGroupId,
-    );
-    return jsonResponse(await setKidBoardLunchGroup(lunchGroupId));
+    const lunchGroupId = validLunchGroupId(body.activeLunchGroupId);
+    return jsonResponse(await setActiveLunchGroup(lunchGroupId));
   } catch (error) {
-    return routeError(error, "switch the kid board lunch group");
+    return routeError(error, "switch lunch group");
   }
 }

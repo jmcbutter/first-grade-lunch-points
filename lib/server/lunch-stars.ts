@@ -113,7 +113,7 @@ export function validLunchGroupId(value: unknown) {
   return id;
 }
 
-async function kidBoardLunchGroupId(db: LunchStarsDatabase) {
+async function activeLunchGroupId(db: LunchStarsDatabase) {
   const row = await queryOne<{ activeLunchGroupId: number }>(
     db,
     `SELECT active_lunch_group_id AS activeLunchGroupId
@@ -124,19 +124,10 @@ async function kidBoardLunchGroupId(db: LunchStarsDatabase) {
   return isLunchGroupId(id) ? id : DEFAULT_LUNCH_GROUP_ID;
 }
 
-async function resolveLunchGroupId(
-  db: LunchStarsDatabase,
-  requestedLunchGroupId?: number,
-) {
-  return requestedLunchGroupId === undefined
-    ? kidBoardLunchGroupId(db)
-    : validLunchGroupId(requestedLunchGroupId);
-}
-
 export async function getLunchGroupSetup() {
   const db = await ensureDatabase();
-  const [kidBoardGroupId, classrooms] = await Promise.all([
-    kidBoardLunchGroupId(db),
+  const [activeId, classrooms] = await Promise.all([
+    activeLunchGroupId(db),
     queryAll<ClassRow>(
       db,
       `SELECT id, name, mascot, lunch_group_id AS lunchGroupId,
@@ -149,8 +140,7 @@ export async function getLunchGroupSetup() {
 
   return {
     lunchGroups: LUNCH_GROUPS.map((group) => ({ ...group })),
-    kidBoardLunchGroupId: kidBoardGroupId,
-    activeLunchGroupId: kidBoardGroupId,
+    activeLunchGroupId: activeId,
     classes: classrooms.map((classroom) => ({
       ...classroom,
       id: Number(classroom.id),
@@ -159,7 +149,7 @@ export async function getLunchGroupSetup() {
   };
 }
 
-export async function setKidBoardLunchGroup(lunchGroupId: number) {
+export async function setActiveLunchGroup(lunchGroupId: number) {
   const db = await ensureDatabase();
   const updatedAt = new Date().toISOString();
   await prepare(
@@ -171,11 +161,7 @@ export async function setKidBoardLunchGroup(lunchGroupId: number) {
        updated_at = excluded.updated_at`,
     [lunchGroupId, updatedAt],
   ).run();
-  return {
-    kidBoardLunchGroupId: lunchGroupId,
-    activeLunchGroupId: lunchGroupId,
-    updatedAt,
-  };
+  return { activeLunchGroupId: lunchGroupId, updatedAt };
 }
 
 function thresholdsFromRow(row: BearySettingsRow | null): BearyThresholds {
@@ -337,12 +323,9 @@ async function resolveBearyProgress(
   return bearyStageProgressFrom(dayStartStage, schoolTotalToday, thresholds);
 }
 
-export async function getLeaderboard(
-  requestedLunchGroupId?: number,
-  now = new Date(),
-) {
+export async function getLeaderboard(now = new Date()) {
   const db = await ensureDatabase();
-  const lunchGroupId = await resolveLunchGroupId(db, requestedLunchGroupId);
+  const lunchGroupId = await activeLunchGroupId(db);
   const window = leaderboardWindow(now);
   const buckets: Array<{ key: string; range: ScoreBucket }> = [
     { key: "today", range: window.today },
@@ -640,12 +623,9 @@ export async function updateBearyThresholds(thresholds: BearyThresholds) {
   return updateBearySettings({ thresholds });
 }
 
-export async function awardPoints(
-  classIds: number[],
-  requestedLunchGroupId?: number,
-) {
+export async function awardPoints(classIds: number[]) {
   const db = await ensureDatabase();
-  const lunchGroupId = await resolveLunchGroupId(db, requestedLunchGroupId);
+  const lunchGroupId = await activeLunchGroupId(db);
   const placeholders = classIds.map(() => "?").join(", ");
   const rows = await queryAll<{ id: number }>(
     db,
@@ -658,7 +638,7 @@ export async function awardPoints(
   );
 
   if (rows.length !== classIds.length) {
-    throw new ApiError(400, "Choose classrooms from the selected lunch group.");
+    throw new ApiError(400, "Choose classrooms from the active lunch group.");
   }
 
   const batchId = crypto.randomUUID();
@@ -681,12 +661,9 @@ export async function awardPoints(
   return { batchId, count: classIds.length };
 }
 
-export async function endLunch(
-  requestedLunchGroupId?: number,
-  now = new Date(),
-) {
+export async function endLunch(now = new Date()) {
   const db = await ensureDatabase();
-  const lunchGroupId = await resolveLunchGroupId(db, requestedLunchGroupId);
+  const lunchGroupId = await activeLunchGroupId(db);
   const triggeredAt = now.toISOString();
   const existingCeremony = lunchCeremonyFromRow(await queryOne<LunchCeremonyRow>(
     db,
@@ -800,13 +777,9 @@ export function validExpectedTotal(value: unknown) {
   return Number(value);
 }
 
-export async function resetToday(
-  expectedTotal: number,
-  requestedLunchGroupId?: number,
-  now = new Date(),
-) {
+export async function resetToday(expectedTotal: number, now = new Date()) {
   const db = await ensureDatabase();
-  const lunchGroupId = await resolveLunchGroupId(db, requestedLunchGroupId);
+  const lunchGroupId = await activeLunchGroupId(db);
   const { today } = leaderboardWindow(now);
   const resetAt = now.toISOString();
   const resetEvents = await queryAll<{ id: number; batchId: string }>(
@@ -945,12 +918,9 @@ export async function resetAllStars(now = new Date()) {
   };
 }
 
-export async function getRecentActivity(
-  requestedLunchGroupId?: number,
-  limit = 20,
-) {
+export async function getRecentActivity(limit = 20) {
   const db = await ensureDatabase();
-  const lunchGroupId = await resolveLunchGroupId(db, requestedLunchGroupId);
+  const lunchGroupId = await activeLunchGroupId(db);
   const { today } = leaderboardWindow();
   const items = await queryAll<{
     id: number;
@@ -1197,13 +1167,9 @@ export async function archiveClass(id: number) {
   };
 }
 
-export async function createClass(
-  name: string,
-  mascot: string,
-  requestedLunchGroupId?: number,
-) {
+export async function createClass(name: string, mascot: string) {
   const db = await ensureDatabase();
-  const lunchGroupId = await resolveLunchGroupId(db, requestedLunchGroupId);
+  const lunchGroupId = await activeLunchGroupId(db);
   const preset = CLASSROOM_VISUAL_PRESETS.find(
     (item) => item.mascot === mascot,
   );

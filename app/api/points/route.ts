@@ -4,7 +4,6 @@ import {
   awardPoints,
   MAX_CLASSROOMS_PER_GROUP,
   validClassId,
-  validLunchGroupId,
 } from "@/lib/server/lunch-stars";
 
 export async function POST(request: Request) {
@@ -25,14 +24,11 @@ export async function POST(request: Request) {
     }
 
     const classIds = body.classIds.map(validClassId);
-    const lunchGroupId = body.lunchGroupId === undefined
-      ? undefined
-      : validLunchGroupId(body.lunchGroupId);
     if (new Set(classIds).size !== classIds.length) {
       throw new ApiError(400, "Each class can only receive one point per award.");
     }
 
-    return jsonResponse(await awardPoints(classIds, lunchGroupId), 201);
+    return jsonResponse(await awardPoints(classIds), 201);
   } catch (error) {
     return routeError(error, "award points");
   }

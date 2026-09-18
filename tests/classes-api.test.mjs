@@ -14,8 +14,7 @@ test("teacher-created classes use a protected API bounded per lunch group", asyn
   assert.match(route, /await requireTeacher\(request\)/);
   assert.match(route, /normalizedClassName\(body\.name\)/);
   assert.match(route, /normalizedClassMascot\(body\)/);
-  assert.match(route, /validLunchGroupId\(body\.lunchGroupId\)/);
-  assert.match(route, /createClass\(name, mascot, lunchGroupId\), 201/);
+  assert.match(route, /createClass\(name, mascot\), 201/);
   assert.match(route, /export async function PATCH\(request: Request\)/);
   assert.match(route, /updateClass\(id, normalizedClassUpdate\(body, true\)\)/);
 
@@ -213,8 +212,7 @@ test("end lunch is protected, tie-aware, durable, and safe to retry", async () =
 
   assert.match(route, /export async function POST\(request: Request\)/);
   assert.match(route, /await requireTeacher\(request\)/);
-  assert.match(route, /validLunchGroupId\(body\.lunchGroupId\)/);
-  assert.match(route, /jsonResponse\(await endLunch\(lunchGroupId\)\)/);
+  assert.match(route, /jsonResponse\(await endLunch\(\)\)/);
   assert.match(schema, /export const lunchCeremony = sqliteTable\(\s*"lunch_ceremony"/);
   assert.match(schema, /lunch_ceremony_singleton_check[\s\S]*table\.id\} = 1/);
   assert.match(schema, /lunch_ceremony_timing_check/);
@@ -249,12 +247,8 @@ test("today reset is protected, bounded to Central time, and audit preserving", 
 
   assert.match(route, /export async function POST\(request: Request\)/);
   assert.match(route, /await requireTeacher\(request\)/);
-  assert.match(route, /const allowedKeys = new Set\(\["expectedTotal", "lunchGroupId"\]\)/);
-  assert.match(route, /validLunchGroupId\(body\.lunchGroupId\)/);
-  assert.match(
-    route,
-    /resetToday\([\s\S]*validExpectedTotal\(body\.expectedTotal\),[\s\S]*lunchGroupId/,
-  );
+  assert.match(route, /const allowedKeys = new Set\(\["expectedTotal"\]\)/);
+  assert.match(route, /resetToday\(validExpectedTotal\(body\.expectedTotal\)\)/);
   assert.match(service, /export function validExpectedTotal\(value: unknown\)/);
   assert.match(service, /Number\.isSafeInteger\(value\)/);
 

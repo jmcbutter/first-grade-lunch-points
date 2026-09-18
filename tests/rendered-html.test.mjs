@@ -704,7 +704,7 @@ test("teacher portal explains automatic rollover and safely confirms a manual re
   );
   assert.match(
     teacher,
-    /fetch\("\/api\/points\/reset-today", \{[\s\S]*method: "POST"[\s\S]*JSON\.stringify\(\{ expectedTotal, lunchGroupId: activeLunchGroupId \}\)/,
+    /fetch\("\/api\/points\/reset-today", \{[\s\S]*method: "POST"[\s\S]*JSON\.stringify\(\{ expectedTotal \}\)/,
   );
   assert.match(teacher, /setSelectedIds\(new Set\(\)\)/);
   assert.match(teacher, /setCelebration\(\[\]\)/);
@@ -767,15 +767,8 @@ test("teacher can cue an accessible full-screen tied-winner lunch finale", async
     awardDockStart >= 0 && endLunchButton > awardDockStart && endLunchButton < utilityActionsStart,
     "End Lunch should stay in the pinned Give Star dock",
   );
-  assert.match(
-    teacher,
-    /disabled=\{[\s\S]*todayTotal === 0[\s\S]*isEndingLunch[\s\S]*activeLunchGroupId !== kidBoardLunchGroupId/,
-  );
-  assert.match(teacher, /Show \$\{activeLunchGroup\.name\} on kid board first/);
-  assert.match(
-    teacher,
-    /fetch\("\/api\/lunch\/end", \{[\s\S]*method: "POST"[\s\S]*JSON\.stringify\(\{ lunchGroupId: activeLunchGroupId \}\)/,
-  );
+  assert.match(teacher, /disabled=\{todayTotal === 0 \|\| isEndingLunch\}/);
+  assert.match(teacher, /fetch\("\/api\/lunch\/end", \{ method: "POST" \}\)/);
   assert.match(teacher, /announceLunchStarsChange\("lunch-ended", winnerIds\)/);
   assert.match(liveBridge, /"lunch-ended"/);
   assert.match(types, /lunchCeremony:[\s\S]*winnerClassIds: number\[\][\s\S]*\} \| null/);
@@ -825,7 +818,7 @@ test("teacher classroom setup adds a compact editable row in the selected group"
   assert.match(teacher, /fetch\("\/api\/classes", \{[\s\S]*method: "POST"/);
   assert.match(
     teacher,
-    /body: JSON\.stringify\(\{ name, mascot: selectedMascot, lunchGroupId \}\)/,
+    /body: JSON\.stringify\(\{ name, mascot: selectedMascot \}\)/,
   );
   assert.match(teacher, /announceLunchStarsChange\("class-added"/);
   assert.match(teacher, /className="add-classroom-action"/);
