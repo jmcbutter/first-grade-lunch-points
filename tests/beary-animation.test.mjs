@@ -608,25 +608,20 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     { pose: "closed", startPercent: 81, endPercent: 100 },
   ], "the classic action should match the first sprite sequence from commit 4fd61e2");
 
-  // Cheer is the first costume with its own sprite sheet, so its sequence has to
-  // differ from the classic one rather than just reskinning it.
-  const cheerAction = SWOLE_BEARIES.cheer.timelines.action.map(({ pose }) => pose);
+  // A costume with its own sprite sheet has to tell its own story rather than
+  // reskinning the classic one.
   const classicAction = SWOLE_BEARIES.classic.timelines.action.map(({ pose }) => pose);
-  assert.notDeepEqual(
-    cheerAction,
-    classicAction,
-    "Cheer should get her own celebration, not the classic one in a new outfit",
+  for (const name of ["cheer", "football"]) {
+    assert.notDeepEqual(
+      SWOLE_BEARIES[name].timelines.action.map(({ pose }) => pose),
+      classicAction,
+      `${name} should get her or his own celebration, not the classic one in a new outfit`,
+    );
+  }
+  assert.deepEqual(
+    SWOLE_BEARIES.cheer.timelines.action.map(({ pose }) => pose),
+    ["power-up", "punch", "open", "gulp", "windup", "throw", "victory", "closed"],
   );
-  assert.deepEqual(cheerAction, [
-    "power-up",
-    "punch",
-    "open",
-    "gulp",
-    "windup",
-    "throw",
-    "victory",
-    "closed",
-  ]);
   assert.deepEqual(
     SWOLE_BEARIES.cheer.timelines.arrival.map(({ pose }) => pose),
     ["closed", "power-up", "punch", "victory", "closed"],
@@ -637,15 +632,43 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     "Cheer should use all five of her sprites and no others",
   );
 
-  // Band and Football are still single stills; when their sprites land, only the
+  assert.deepEqual(
+    SWOLE_BEARIES.football.timelines.action.map(({ pose }) => pose),
+    ["power-up", "punch", "open", "gulp", "windup", "throw", "closed"],
+    "Football should snap, break away, secure the star, carry it, then launch it",
+  );
+  assert.deepEqual(
+    SWOLE_BEARIES.football.timelines.arrival.map(({ pose }) => pose),
+    ["power-up", "punch", "victory"],
+  );
+  assert.equal(
+    new Set(Object.values(SWOLE_BEARIES.football.poses).map(({ src }) => src)).size,
+    6,
+    "Football should use all six of his sprites and no others",
+  );
+  // Marching Band is still a single still; when his sprites land, only the
   // manifest should have to change.
-  for (const name of ["band", "football"]) {
-    const sources = new Set(Object.values(SWOLE_BEARIES[name].poses).map(({ src }) => src));
-    assert.equal(sources.size, 1, `${name} is still drawn from one still`);
-    assert.equal(
-      [...sources][0],
-      SWOLE_BEARIES[name].portrait.src,
-      `${name} should reuse the artwork the teacher picked from`,
+  const bandSources = new Set(
+    Object.values(SWOLE_BEARIES.band.poses).map(({ src }) => src),
+  );
+  assert.equal(bandSources.size, 1, "band is still drawn from one still");
+  assert.equal(
+    [...bandSources][0],
+    SWOLE_BEARIES.band.portrait.src,
+    "band should reuse the artwork the teacher picked from",
+  );
+
+  // The sidebar contains both frames in one box, so a costume whose two frames
+  // disagree on shape would make Beary resize when they swap. (Swole's resting
+  // frame is the one the sidebar actually shows; the open frame is kept in step
+  // with it because `.is-swole-action` hides the sidebar figure mid-celebration.)
+  for (const name of SWOLE_BEARY_ORDER) {
+    const { closed, open } = SWOLE_BEARIES[name].stageFrames;
+    const closedRatio = closed.width / closed.height;
+    const openRatio = open.width / open.height;
+    assert.ok(
+      Math.abs(closedRatio - openRatio) / closedRatio <= 0.02,
+      `${name} chomps between frames shaped ${closedRatio.toFixed(3)} and ${openRatio.toFixed(3)}`,
     );
   }
 
@@ -689,7 +712,8 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
   }
 
   const publicSpriteFiles = (await readdir(new URL("../public/", import.meta.url)))
-    .filter((filename) => /^beary-swole-(sprite-[a-z-]+|cheer-sprite-\d+)\.webp$/.test(filename))
+    // `beary-swole-sprite-<pose>.webp` for Classic, `beary-swole-<costume>-sprite-<n>.webp` for the rest.
+    .filter((filename) => /^beary-swole-(sprite-[a-z-]+|[a-z]+-sprite-\d+)\.webp$/.test(filename))
     .sort();
   const manifestSpriteFiles = [...new Set(
     SWOLE_BEARY_ORDER.flatMap((name) =>

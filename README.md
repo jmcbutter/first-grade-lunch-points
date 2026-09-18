@@ -60,16 +60,16 @@ The scoreboard is not stored in the browser. During local development, Wrangler 
 Open **Beary's stages** in the teacher corner and pick a costume under *Which Swole
 Beary shows up?*. The choice is shared by every lunch group, it only changes the last
 stage, and the projected board picks it up within about a second of saving without a
-reload. Classic and Cheer have full sprite sets; Marching Band and Football are drawn
-from a single still until their pose sprites are made, so they move around the screen
-but hold one pose.
+reload. Classic, Cheer, and Football have full sprite sets; Marching Band is drawn from a
+single still until his pose sprites are made, so he moves around the screen but holds
+one pose.
 
 ### Adding poses to a Beary
 
 Each Beary in `app/swole-poses.ts` answers to the same eight pose names, so the
 full-screen scene, the CSS pose classes, and the shared catch-and-throw waypoints stay
-the same no matter who is on the board. To give Marching Band or Football a real
-sequence, drop normalized WebP sprites in `public/`, then measure them:
+the same no matter who is on the board. To give Marching Band a real sequence, drop
+normalized WebP sprites in `public/`, then measure them:
 
 ```text
 node scripts/measure-swole-art.mjs beary-swole-band-sprite-1.webp
