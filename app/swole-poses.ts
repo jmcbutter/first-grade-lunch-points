@@ -48,6 +48,36 @@ export type SwoleBearyVisuals = {
   sceneOffsetX: number;
 };
 
+/**
+ * One free waypoint of the roaming celebration. `x` and `y` are fractions of the
+ * viewport, `scaleOffset` is added to the scene's fitted scale, and `rotate` is
+ * degrees of tilt. The four steps fall either side of the fixed catch-and-throw
+ * waypoints, which is where a costume's flight path gets its character.
+ *
+ * `y` is the figure's bottom edge, and the figure stands roughly
+ * `207px * (screenScale + scaleOffset)` tall above it. Sweeping past a corner
+ * with the head overhanging the viewport is the established look, but keep a
+ * costume drawn on a tall canvas lower than Classic: his landscape artwork
+ * leaves empty space at the top of the frame that the portrait ones do not.
+ */
+export type SwoleMotionStep = {
+  x: number;
+  y: number;
+  scaleOffset: number;
+  rotate: number;
+};
+
+export type SwoleBearyMotion = {
+  /** Two waypoints before the catch, then two after the throw. */
+  roam: readonly [SwoleMotionStep, SwoleMotionStep, SwoleMotionStep, SwoleMotionStep];
+  /** How Beary sinks and tilts while the star goes down, at the 45% waypoint. */
+  settle: { dropPx: number; scaleOffset: number; rotate: number };
+  /** How Beary is shaped at the 58% waypoint, where the star is let go. */
+  release: { scaleOffset: number; rotate: number };
+  /** The two vertical nudges of the arrival power-up, in pixels. */
+  arrivalHopPx: readonly [number, number];
+};
+
 export type SwoleBearyDefinition = {
   name: SwoleBearyName;
   label: string;
@@ -64,6 +94,7 @@ export type SwoleBearyDefinition = {
     open: { src: string; width: number; height: number };
   };
   visuals: SwoleBearyVisuals;
+  motion: SwoleBearyMotion;
   poses: Record<SwolePoseName, SwolePoseAsset>;
   timelines: Record<SwoleScreenMode, readonly SwolePoseWindow[]>;
 };
@@ -125,6 +156,18 @@ export const SWOLE_BEARIES = {
       mouthOffsetX: -0.2,
       mouthDistanceFromBottom: 172.8,
       sceneOffsetX: 0.2,
+    },
+    // The original flight path: two low corner sweeps, then two higher ones.
+    motion: {
+      roam: [
+        { x: 0.12, y: 0.88, scaleOffset: -0.65, rotate: -7 },
+        { x: 0.88, y: 0.7, scaleOffset: -0.35, rotate: 7 },
+        { x: 0.12, y: 0.68, scaleOffset: -0.7, rotate: -9 },
+        { x: 0.88, y: 0.52, scaleOffset: -0.55, rotate: 8 },
+      ],
+      settle: { dropPx: 16, scaleOffset: -0.16, rotate: -3 },
+      release: { scaleOffset: -0.52, rotate: 10 },
+      arrivalHopPx: [4, -3],
     },
     poses: {
       closed: {
@@ -219,6 +262,19 @@ export const SWOLE_BEARIES = {
     },
     // Registration keeps every head on sprite 5's centre line after its scale;
     // sprite 5 is also the resting frame the mouth anchor above was measured on.
+    // A cheer routine: every waypoint is a hop, and each one lands higher than
+    // the last, finishing in the air rather than back on the floor.
+    motion: {
+      roam: [
+        { x: 0.22, y: 0.78, scaleOffset: -0.55, rotate: -9 },
+        { x: 0.78, y: 0.7, scaleOffset: -0.4, rotate: 9 },
+        { x: 0.18, y: 0.64, scaleOffset: -0.7, rotate: -13 },
+        { x: 0.82, y: 0.58, scaleOffset: -0.6, rotate: 13 },
+      ],
+      settle: { dropPx: 22, scaleOffset: -0.18, rotate: -5 },
+      release: { scaleOffset: -0.5, rotate: 12 },
+      arrivalHopPx: [-45, -25],
+    },
     poses: {
       closed: {
         src: "/beary-swole-cheer-sprite-1.webp",
@@ -313,6 +369,18 @@ export const SWOLE_BEARIES = {
       mouthDistanceFromBottom: 136.8,
       sceneOffsetX: -0.5,
     },
+    // A marcher holds his line: level, upright, and evenly paced side to side.
+    motion: {
+      roam: [
+        { x: 0.24, y: 0.82, scaleOffset: -0.6, rotate: 0 },
+        { x: 0.76, y: 0.82, scaleOffset: -0.45, rotate: 0 },
+        { x: 0.26, y: 0.74, scaleOffset: -0.6, rotate: 0 },
+        { x: 0.74, y: 0.74, scaleOffset: -0.5, rotate: 0 },
+      ],
+      settle: { dropPx: 12, scaleOffset: -0.14, rotate: 0 },
+      release: { scaleOffset: -0.5, rotate: 6 },
+      arrivalHopPx: [6, -4],
+    },
     poses: singleArtPoses("/beary-swole-band.webp", 12.4),
     timelines: {
       arrival: [
@@ -351,6 +419,19 @@ export const SWOLE_BEARIES = {
     },
     // Registration keeps every head on sprite 6's centre line after its scale,
     // which matters most for the two running frames that lean far off-canvas.
+    // A play, not a lap: he sets low at the line, breaks downfield, leaps for the
+    // catch, follows the throw through, then plants and stands up.
+    motion: {
+      roam: [
+        { x: 0.6, y: 0.93, scaleOffset: -0.55, rotate: 0 },
+        { x: 0.3, y: 0.8, scaleOffset: -0.3, rotate: -5 },
+        { x: 0.8, y: 0.72, scaleOffset: -0.5, rotate: 13 },
+        { x: 0.52, y: 0.66, scaleOffset: -0.45, rotate: 0 },
+      ],
+      settle: { dropPx: 8, scaleOffset: -0.1, rotate: 5 },
+      release: { scaleOffset: -0.45, rotate: 15 },
+      arrivalHopPx: [-70, -38],
+    },
     poses: {
       closed: {
         src: "/beary-swole-football-sprite-6.webp",
@@ -495,6 +576,10 @@ export function swolePoseTimelines(name: SwoleBearyName) {
 
 export function swoleBearyVisuals(name: SwoleBearyName): SwoleBearyVisuals {
   return SWOLE_BEARIES[name].visuals;
+}
+
+export function swoleBearyMotion(name: SwoleBearyName): SwoleBearyMotion {
+  return SWOLE_BEARIES[name].motion;
 }
 
 /**
