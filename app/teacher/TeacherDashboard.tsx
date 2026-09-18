@@ -34,7 +34,6 @@ import {
   DEFAULT_SWOLE_BEARY,
   normalizeSwoleBeary,
   SWOLE_BEARIES,
-  SWOLE_BEARY_ORDER,
   type SwoleBearyName,
 } from "../swole-poses";
 import {
@@ -43,6 +42,7 @@ import {
   SEASON_ORDER,
   seasonalTheme as seasonalThemeFor,
   seasonalThemesFor,
+  swoleBeariesForTheme,
   type SeasonalThemeName,
 } from "../seasonal-themes";
 import { SeasonalThemePreview } from "../SeasonalDecor";
@@ -496,10 +496,16 @@ function SeasonalThemeSettings({
         setSaveError(await getErrorMessage(response, "The board theme could not be saved."));
         return;
       }
-      const result = (await response.json()) as { seasonalTheme?: unknown };
+      const result = (await response.json()) as {
+        seasonalTheme?: unknown;
+        swoleBeary?: unknown;
+      };
       const savedTheme = normalizeSeasonalTheme(result.seasonalTheme ?? draft);
+      const savedBeary = SWOLE_BEARIES[normalizeSwoleBeary(result.swoleBeary)];
       setDraft(savedTheme);
-      setStatus(`Saved! The board is wearing ${seasonalThemeFor(savedTheme).label}.`);
+      setStatus(
+        `Saved! The board is wearing ${seasonalThemeFor(savedTheme).label}, with ${savedBeary.label}.`,
+      );
       announceLunchStarsChange("seasonal-theme-updated");
       await onSaved();
     } catch {
@@ -523,10 +529,12 @@ function SeasonalThemeSettings({
       </summary>
       <form className="season-settings__content" onSubmit={save}>
         <p>
-          Pick the season the kid board wears. Only the background and its
-          decorations change, so classroom cards, stars and Beary stay exactly
-          the same. The projected board switches within a couple of seconds of
-          saving.
+          Pick the season the kid board wears. A season brings its own sky,
+          its own scenery and the Swole Bearies that belong to it — classroom
+          cards, stars and every number stay exactly the same. Changing season
+          also dresses Beary for it; you can pick a different costume
+          afterwards under <strong>Beary’s stages</strong>. The projected board
+          switches within a couple of seconds of saving.
         </p>
 
         {SEASON_ORDER.map((season) => (
@@ -551,6 +559,16 @@ function SeasonalThemeSettings({
                   />
                   <SeasonalThemePreview theme={theme.name} />
                   <strong>{theme.label}</strong>
+                  <span className="season-theme-card__beary">
+                    <Image
+                      src={SWOLE_BEARIES[theme.featuredSwoleBeary].portrait.src}
+                      width={52}
+                      height={60}
+                      alt=""
+                      unoptimized
+                    />
+                    {SWOLE_BEARIES[theme.featuredSwoleBeary].label.replace(" Swole Beary", "")} Beary
+                  </span>
                   <small>{theme.description}</small>
                 </label>
               ))}
@@ -581,6 +599,7 @@ function BearyStageSettings({
   earnedStars,
   dailyDropLimit,
   swoleBeary,
+  seasonalTheme,
   onSaved,
   onSignedOut,
 }: {
@@ -589,9 +608,12 @@ function BearyStageSettings({
   earnedStars: number;
   dailyDropLimit: number;
   swoleBeary: SwoleBearyName;
+  seasonalTheme: SeasonalThemeName;
   onSaved: () => Promise<void>;
   onSignedOut: () => void;
 }) {
+  const season = seasonalThemeFor(seasonalTheme);
+  const seasonSwoleBearies = swoleBeariesForTheme(seasonalTheme);
   const [draft, setDraft] = useState<Record<keyof BearyThresholds, string>>({
     toddler: String(thresholds.toddler),
     kid: String(thresholds.kid),
@@ -791,10 +813,13 @@ function BearyStageSettings({
             <small>
               Swole is the last stage. Each one has its own celebration, and the
               board switches as soon as you save.
+              {season.season === "everyday"
+                ? " Every costume is available all year."
+                : ` These are the ones ${season.label} brings.`}
             </small>
           </legend>
           <div className="swole-beary-picker__grid">
-            {SWOLE_BEARY_ORDER.map((name) => {
+            {seasonSwoleBearies.map((name) => {
               const option = SWOLE_BEARIES[name];
               return (
                 <label
@@ -1472,6 +1497,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           earnedStars={bearyProgress.earnedStars}
           dailyDropLimit={bearyProgress.dailyDropLimit}
           swoleBeary={swoleBeary}
+          seasonalTheme={seasonalTheme}
           onSaved={loadDashboard}
           onSignedOut={onSignedOut}
         />

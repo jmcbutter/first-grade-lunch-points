@@ -638,7 +638,7 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
   // The chosen costume has to survive the whole round trip: D1 row, leaderboard
   // payload, projector board, and back into the teacher's picker.
   assert.match(service, /swole_beary AS swoleBeary/);
-  assert.match(service, /const swoleBeary = swoleBearyFromRow\(settingsRow\)/);
+  assert.match(service, /const swoleBeary = resolvedSwoleBeary\(\s*\n\s*seasonalThemeName,\s*\n\s*swoleBearyFromRow\(settingsRow\),\s*\n\s*\)/);
   assert.match(
     service,
     /function swoleBearyFromRow[\s\S]*normalizeSwoleBeary\(row\?\.swoleBeary\)/,
@@ -658,8 +658,8 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
   assert.match(teacher, /Which Swole Beary shows up\?/);
   assert.match(
     teacher,
-    /SWOLE_BEARY_ORDER\.map\(\(name\) => \{[\s\S]*SWOLE_BEARIES\[name\]/,
-    "the picker should list every costume from the shared catalogue",
+    /seasonSwoleBearies\.map\(\(name\) => \{[\s\S]*SWOLE_BEARIES\[name\]/,
+    "the picker should list the costumes the active season brings",
   );
   assert.match(
     teacher,

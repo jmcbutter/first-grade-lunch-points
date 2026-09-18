@@ -25,7 +25,9 @@ import {
 import {
   isSeasonalTheme,
   normalizeSeasonalTheme,
+  resolvedSwoleBeary,
   SEASONAL_THEME_ORDER,
+  SEASONAL_THEMES,
   type SeasonalThemeName,
 } from "@/app/seasonal-themes";
 import {
@@ -446,8 +448,13 @@ export async function getLeaderboard(now = new Date()) {
   );
   const bearyThresholds = thresholdsFromRow(settingsRow);
   const dailyDropLimit = dailyDropLimitFromRow(settingsRow);
-  const swoleBeary = swoleBearyFromRow(settingsRow);
   const seasonalThemeName = seasonalThemeFromRow(themeRow);
+  // A costume from another season is stored but not shown: switching seasons
+  // and back brings the teacher's own pick straight back.
+  const swoleBeary = resolvedSwoleBeary(
+    seasonalThemeName,
+    swoleBearyFromRow(settingsRow),
+  );
   const bearyDayProgress = await resolveBearyProgress(
     db,
     lunchGroupId,
@@ -659,6 +666,10 @@ export function normalizedThemeSettings(body: Record<string, unknown>) {
 export async function updateSeasonalTheme(seasonalTheme: SeasonalThemeName) {
   const db = await ensureDatabase();
   const updatedAt = new Date().toISOString();
+  const previous = await queryOne<ThemeSettingsRow>(
+    db,
+    "SELECT seasonal_theme AS seasonalTheme FROM theme_settings WHERE id = 1",
+  );
   const row = await queryOne<ThemeSettingsRow>(
     db,
     `INSERT INTO theme_settings (id, seasonal_theme, updated_at)
@@ -674,8 +685,32 @@ export async function updateSeasonalTheme(seasonalTheme: SeasonalThemeName) {
     throw new ApiError(500, "The board theme could not be saved.");
   }
 
+  const savedTheme = seasonalThemeFromRow(row);
+  // Changing season dresses Beary for it, which is the point of picking one.
+  // Re-saving the same theme leaves the costume alone, so a teacher who went
+  // on to choose a different Beary for this season keeps it.
+  const changedSeason = seasonalThemeFromRow(previous) !== savedTheme;
+  const swoleBeary = changedSeason
+    ? SEASONAL_THEMES[savedTheme].featuredSwoleBeary
+    : null;
+  if (swoleBeary) {
+    await prepare(
+      db,
+      `UPDATE beary_settings
+       SET swole_beary = ?, updated_at = ?
+       WHERE id = 1`,
+      [swoleBeary, updatedAt],
+    ).run();
+  }
+
+  const settingsRow = await queryOne<BearySettingsRow>(
+    db,
+    "SELECT swole_beary AS swoleBeary FROM beary_settings WHERE id = 1",
+  );
+
   return {
-    seasonalTheme: seasonalThemeFromRow(row),
+    seasonalTheme: savedTheme,
+    swoleBeary: resolvedSwoleBeary(savedTheme, swoleBearyFromRow(settingsRow)),
     updatedAt: row.updatedAt ?? updatedAt,
   };
 }
