@@ -103,9 +103,15 @@ Where a costume flies is its own too. The shared keyframes only fix *when* Beary
 reaches the catch, the swallow, and the throw; the four waypoints either side of those
 come from that Beary's `motion.roam`, given as fractions of the viewport so the same
 path plays on a phone and on a cafeteria projector. Aim the waypoints the way the artwork is drawn
-moving: Cheer's cartwheel carries her right before the flip throws her back left, the
-drummer marches steadily rightward, Football breaks left off the catch and leaps
-up-left to launch it, and Classic still sweeps the corners. `y` is the figure's bottom edge, so a
+moving: Cheer runs one tumbling pass left to right, so her cartwheel and her backflip
+both keep travelling the same way, the drummer marches steadily rightward, Football
+breaks left off the catch and leaps up-left to launch it, and Classic still sweeps the
+corners.
+
+A costume that stages something of its own between the swallow and the throw — Cheer's
+backflip — can add a `motion.midFlight` waypoint at 52% to arc up and over. Leave it out
+and Beary glides straight from one to the other, exactly as every costume did before the
+field existed. `y` is the figure's bottom edge, so a
 costume drawn on a tall canvas needs lower waypoints than Classic to keep its head on
 screen.
 

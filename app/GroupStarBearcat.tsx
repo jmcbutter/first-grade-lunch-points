@@ -13,10 +13,12 @@ import {
   type BearyStage,
 } from "./beary-stages";
 import {
+  POSE_FIGURE_HEIGHT,
   poseRegistrationPercent,
   SWOLE_POSE_SCENE_MS,
   swoleBeary,
   swoleBearyMotion,
+  type SwoleBearyMotion,
   swoleSpriteSources,
   type SwoleBearyName,
   type SwoleScreenMode,
@@ -54,6 +56,9 @@ type SwoleMotionPoint = {
   rotate: number;
 };
 
+/** Where the 52% keyframe sits, and how Beary is shaped when he gets there. */
+type SwoleMidFlight = SwoleMotionPoint;
+
 type SwoleScreenLayout = {
   homeX: number;
   homeY: number;
@@ -64,6 +69,7 @@ type SwoleScreenLayout = {
   catchMouthY: number;
   screenScale: number;
   steps: SwoleMotionPoint[];
+  midFlight: SwoleMidFlight;
   throwX: number;
   throwY: number;
   paths: ThrowPath[];
@@ -84,6 +90,58 @@ const subscribeToClient = () => () => undefined;
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+/** How far the 52% keyframe sits between the 45% swallow and the 58% throw. */
+const MID_FLIGHT_FRACTION = (52 - 45) / (58 - 45);
+
+function lerp(from: number, to: number, fraction: number) {
+  return from + (to - from) * fraction;
+}
+
+/**
+ * A costume that stages something of its own between the swallow and the throw
+ * says where it goes; one that does not simply carries on in a straight line,
+ * so its 52% keyframe lands exactly where the old two-keyframe glide put it.
+ */
+function midFlightPoint({
+  motion,
+  viewportWidth,
+  viewportHeight,
+  screenScale,
+  catchAnchorX,
+  catchAnchorY,
+  throwX,
+  throwY,
+}: {
+  motion: SwoleBearyMotion;
+  viewportWidth: number;
+  viewportHeight: number;
+  screenScale: number;
+  catchAnchorX: number;
+  catchAnchorY: number;
+  throwX: number;
+  throwY: number;
+}): SwoleMidFlight {
+  const staged = motion.midFlight;
+  if (staged) {
+    const height = POSE_FIGURE_HEIGHT * (screenScale + staged.scaleOffset);
+    return {
+      x: clamp(viewportWidth * staged.x, 40, viewportWidth - 40),
+      // Keep the head overhanging at worst, never gone.
+      y: clamp(viewportHeight * staged.y, height - viewportHeight * 0.12, viewportHeight - 20),
+      scaleOffset: staged.scaleOffset,
+      rotate: staged.rotate,
+    };
+  }
+
+  const settledY = catchAnchorY + motion.settle.dropPx;
+  return {
+    x: lerp(catchAnchorX, throwX, MID_FLIGHT_FRACTION),
+    y: lerp(settledY, throwY, MID_FLIGHT_FRACTION),
+    scaleOffset: lerp(motion.settle.scaleOffset, motion.release.scaleOffset, MID_FLIGHT_FRACTION),
+    rotate: lerp(motion.settle.rotate, motion.release.rotate, MID_FLIGHT_FRACTION),
+  };
 }
 
 function stageGrowth(
@@ -203,6 +261,10 @@ function SwoleScreenFigure({
           [`--swole-step-${index + 1}-scale`, step.scaleOffset],
           [`--swole-step-${index + 1}-rotate`, `${step.rotate}deg`],
         ])),
+        "--swole-mid-x": `${layout.midFlight.x}px`,
+        "--swole-mid-y": `${layout.midFlight.y}px`,
+        "--swole-mid-scale": layout.midFlight.scaleOffset,
+        "--swole-mid-rotate": `${layout.midFlight.rotate}deg`,
         "--swole-settle-drop": `${beary.motion.settle.dropPx}px`,
         "--swole-settle-scale": beary.motion.settle.scaleOffset,
         "--swole-settle-rotate": `${beary.motion.settle.rotate}deg`,
@@ -391,6 +453,16 @@ export function GroupStarBearcat({
           scaleOffset: step.scaleOffset,
           rotate: step.rotate,
         })),
+        midFlight: midFlightPoint({
+          motion: swoleBearyMotion(swoleBearyName),
+          viewportWidth,
+          viewportHeight,
+          screenScale,
+          catchAnchorX,
+          catchAnchorY,
+          throwX: clamp(targetCenterX, viewportWidth * 0.18, viewportWidth * 0.82),
+          throwY: viewportHeight * 0.78,
+        }),
         throwX: clamp(targetCenterX, viewportWidth * 0.18, viewportWidth * 0.82),
         throwY: viewportHeight * 0.78,
         paths: targets,
