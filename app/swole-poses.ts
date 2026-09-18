@@ -77,6 +77,13 @@ export type SwoleBearyMotion = {
   settle: { dropPx: number; scaleOffset: number; rotate: number };
   /** How Beary is shaped at the 58% waypoint, where the star is let go. */
   release: { scaleOffset: number; rotate: number };
+  /**
+   * An optional waypoint at 52%, between the swallow and the throw, for a
+   * costume whose artwork does something of its own on the way — a flip, say.
+   * Leave it out and Beary simply carries on in a straight line, which is what
+   * every costume did before the field existed.
+   */
+  midFlight?: SwoleMotionStep;
   /** The two vertical nudges of the arrival power-up, in pixels. */
   arrivalHopPx: readonly [number, number];
 };
@@ -269,15 +276,18 @@ export const SWOLE_BEARIES = {
       mouthDistanceFromBottom: 140.2,
       sceneOffsetX: 0.6,
     },
-    // The cartwheel carries her to the right, she lands facing front, then the
-    // flip throws her back to the left.
+    // One tumbling pass across the board, left to right: she cartwheels in low
+    // and keeps going the same way through the catch, the backflip carries her
+    // up and over at 52%, and she comes down still travelling right. Every
+    // waypoint has to move rightward, or the cartwheel reads as sliding back.
     motion: {
       roam: [
-        { x: 0.6, y: 0.88, scaleOffset: -0.4, rotate: 14 },
-        { x: 0.76, y: 0.8, scaleOffset: -0.35, rotate: 0 },
-        { x: 0.34, y: 0.62, scaleOffset: -0.45, rotate: -8 },
-        { x: 0.54, y: 0.74, scaleOffset: -0.3, rotate: 0 },
+        { x: 0.14, y: 0.9, scaleOffset: -0.5, rotate: 18 },
+        { x: 0.28, y: 0.84, scaleOffset: -0.4, rotate: 8 },
+        { x: 0.74, y: 0.7, scaleOffset: -0.45, rotate: -10 },
+        { x: 0.6, y: 0.78, scaleOffset: -0.32, rotate: 0 },
       ],
+      midFlight: { x: 0.56, y: 0.52, scaleOffset: -0.55, rotate: -22 },
       settle: { dropPx: 16, scaleOffset: -0.12, rotate: -5 },
       release: { scaleOffset: -0.45, rotate: 14 },
       arrivalHopPx: [-50, -26],
@@ -358,8 +368,8 @@ export const SWOLE_BEARIES = {
         { pose: "punch", startPercent: 11, endPercent: 22 },
         { pose: "windup", startPercent: 22, endPercent: 33.1 },
         { pose: "open", startPercent: 33.1, endPercent: 45 },
-        { pose: "gulp", startPercent: 45, endPercent: 52 },
-        { pose: "victory", startPercent: 52, endPercent: 58 },
+        { pose: "gulp", startPercent: 45, endPercent: 50 },
+        { pose: "victory", startPercent: 50, endPercent: 58 },
         { pose: "throw", startPercent: 58, endPercent: 81 },
         { pose: "closed", startPercent: 81, endPercent: 100 },
       ],
@@ -593,6 +603,9 @@ export const SWOLE_BEARIES = {
  * the box width, the taller costume canvases by its height.
  */
 const POSE_ART_BOX = { width: 190, height: 190 * 1310 / 1200 };
+
+/** The unscaled height of the full-screen figure, for keeping it on screen. */
+export const POSE_FIGURE_HEIGHT = POSE_ART_BOX.height;
 
 function poseContainScale(asset: SwolePoseAsset) {
   return Math.min(POSE_ART_BOX.width / asset.width, POSE_ART_BOX.height / asset.height);

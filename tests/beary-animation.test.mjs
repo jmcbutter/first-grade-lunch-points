@@ -648,20 +648,38 @@ test("every Swole Beary keeps the shared catch-and-throw waypoints", async () =>
     "Football should leave the ground when he leaps into his arrival",
   );
 
-  // Cheer cartwheels to the right, then the flip throws her back to the left.
-  const cheerRoam = SWOLE_BEARIES.cheer.motion.roam;
+  // Cheer runs one tumbling pass left to right: the cartwheel and the backflip
+  // travel the same way, so every waypoint has to keep moving rightward. Going
+  // out right and coming back left is what made it read as a slide, not a pass.
+  const cheerMotion = SWOLE_BEARIES.cheer.motion;
+  const cheerRoam = cheerMotion.roam;
+  assert.ok(cheerMotion.midFlight, "Cheer's backflip needs its own waypoint");
+  const cheerPass = [
+    cheerRoam[0].x,
+    cheerRoam[1].x,
+    cheerMotion.midFlight.x,
+    cheerRoam[2].x,
+  ];
+  for (let index = 1; index < cheerPass.length; index += 1) {
+    assert.ok(
+      cheerPass[index] > cheerPass[index - 1],
+      `Cheer doubles back at waypoint ${index + 1} (${cheerPass[index - 1]} -> ${cheerPass[index]})`,
+    );
+  }
   assert.ok(
-    cheerRoam[1].x > cheerRoam[0].x,
-    "Cheer's cartwheel should carry her to the right",
+    cheerMotion.midFlight.y < Math.min(cheerRoam[0].y, cheerRoam[1].y, cheerRoam[2].y),
+    "the backflip should peak above the rest of the pass",
   );
-  assert.ok(
-    cheerRoam[2].x < cheerRoam[0].x,
-    "her flip should carry her back to the left",
-  );
-  assert.ok(
-    Math.min(cheerRoam[2].y, cheerRoam[3].y) < Math.min(cheerRoam[0].y, cheerRoam[1].y),
-    "and she should finish higher than she started",
-  );
+
+  // The costumes that stage nothing between the swallow and the throw must not
+  // gain a waypoint, or their old straight glide changes shape.
+  for (const name of ["classic", "band", "football"]) {
+    assert.equal(
+      SWOLE_BEARIES[name].motion.midFlight,
+      undefined,
+      `${name} should keep gliding straight from the swallow to the throw`,
+    );
+  }
 
   // A marcher holds his line and covers ground in one direction.
   const bandRoam = SWOLE_BEARIES.band.motion.roam;

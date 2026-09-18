@@ -6276,6 +6276,9 @@ p {
   45% {
     transform: translate3d(var(--swole-catch-anchor-x), calc(var(--swole-catch-anchor-y) + var(--swole-settle-drop)), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-settle-scale))) rotate(var(--swole-settle-rotate));
   }
+  52% {
+    transform: translate3d(var(--swole-mid-x), var(--swole-mid-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-mid-scale))) rotate(var(--swole-mid-rotate));
+  }
   58% {
     transform: translate3d(var(--swole-throw-x), var(--swole-throw-y), 0) translate(-50%, -100%) scale(calc(var(--swole-screen-scale) + var(--swole-release-scale))) rotate(var(--swole-release-rotate));
   }
