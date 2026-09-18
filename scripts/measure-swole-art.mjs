@@ -110,7 +110,7 @@ for (const file of files) {
     `${width}x${height}`.padEnd(11),
     box.padEnd(34),
     eyes
-      ? `headCenterX=${eyes.midX.toFixed(1)} eyeY=${eyes.midY.toFixed(1)} offsetFromCentre=${(eyes.midX - width / 2).toFixed(1)}`
+      ? `headCenterX=${eyes.midX.toFixed(1)} eyeY=${eyes.midY.toFixed(1)} eyeGap=${eyes.gap.toFixed(0)} offsetFromCentre=${(eyes.midX - width / 2).toFixed(1)}`
       : "no eye pair found — raise TOP_FRACTION or measure by hand",
   );
 }

@@ -107,6 +107,7 @@ export const SWOLE_POSE_SCENE_MS: Record<SwoleScreenMode, number> = {
 
 const CLASSIC_SPRITE = { width: 1536, height: 1536 } as const;
 const VARIANT_SPRITE = { width: 1122, height: 1402 } as const;
+const FOOTBALL_SPRITE = { width: 1086, height: 1448 } as const;
 
 export const SWOLE_BEARIES = {
   classic: {
@@ -332,30 +333,95 @@ export const SWOLE_BEARIES = {
   football: {
     name: "football",
     label: "Football Swole Beary",
-    description: "Helmet, pads and the game ball. Still waiting on his pose sprites.",
+    description: "Snap, carry, and launch the star downfield like a game ball.",
     portrait: { src: "/beary-swole-football.webp", width: 1122, height: 1402 },
+    // The helmet facemask hides his mouth in every sprite, so there is no jaw to
+    // flip: the sidebar rests on his flex, and the "open" frame is the one where
+    // he secures the ball.
     stageFrames: {
-      closed: { src: "/beary-swole-football.webp", ...VARIANT_SPRITE },
-      open: { src: "/beary-swole-football.webp", ...VARIANT_SPRITE },
+      closed: { src: "/beary-swole-football-sprite-6.webp", ...FOOTBALL_SPRITE },
+      open: { src: "/beary-swole-football-sprite-2.webp", ...FOOTBALL_SPRITE },
     },
     visuals: {
       growth: 1.6,
       frameScale: 0.89,
-      mouthOffsetX: 1.2,
-      mouthDistanceFromBottom: 152.3,
-      sceneOffsetX: -0.6,
+      mouthOffsetX: 0.1,
+      mouthDistanceFromBottom: 153,
+      sceneOffsetX: 0.1,
     },
-    poses: singleArtPoses("/beary-swole-football.webp", 16.2),
+    // Registration keeps every head on sprite 6's centre line after its scale,
+    // which matters most for the two running frames that lean far off-canvas.
+    poses: {
+      closed: {
+        src: "/beary-swole-football-sprite-6.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 551.2,
+        visualScale: 1,
+        registrationOffsetX: 0,
+      },
+      open: {
+        src: "/beary-swole-football-sprite-2.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 568.4,
+        visualScale: 1,
+        registrationOffsetX: -17,
+      },
+      "power-up": {
+        src: "/beary-swole-football-sprite-1.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 566.4,
+        visualScale: 1.08,
+        registrationOffsetX: -17,
+      },
+      gulp: {
+        src: "/beary-swole-football-sprite-3.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 699.3,
+        visualScale: 1.08,
+        registrationOffsetX: -161,
+      },
+      windup: {
+        src: "/beary-swole-football-sprite-4.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 497.1,
+        visualScale: 1.08,
+        registrationOffsetX: 58,
+      },
+      punch: {
+        src: "/beary-swole-football-sprite-5.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 567.7,
+        visualScale: 1.08,
+        registrationOffsetX: -18,
+      },
+      throw: {
+        src: "/beary-swole-football-sprite-5.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 567.7,
+        visualScale: 1.08,
+        registrationOffsetX: -18,
+      },
+      victory: {
+        src: "/beary-swole-football-sprite-6.webp",
+        ...FOOTBALL_SPRITE,
+        headCenterX: 551.2,
+        visualScale: 1.08,
+        registrationOffsetX: -1,
+      },
+    },
+    // He sets in a three-point stance, leaps, then stands up flexing.
     timelines: {
       arrival: [
         { pose: "power-up", startPercent: 0, endPercent: 45 },
-        { pose: "windup", startPercent: 45, endPercent: 88 },
-        { pose: "closed", startPercent: 88, endPercent: 100 },
+        { pose: "punch", startPercent: 45, endPercent: 82 },
+        { pose: "victory", startPercent: 82, endPercent: 100 },
       ],
+      // Snap, break away, secure the star, carry it, then launch it downfield.
       action: [
-        { pose: "power-up", startPercent: 0, endPercent: 33.1 },
-        { pose: "open", startPercent: 33.1, endPercent: 35.5 },
-        { pose: "gulp", startPercent: 35.5, endPercent: 45 },
+        { pose: "power-up", startPercent: 0, endPercent: 20 },
+        { pose: "punch", startPercent: 20, endPercent: 33.1 },
+        { pose: "open", startPercent: 33.1, endPercent: 37 },
+        { pose: "gulp", startPercent: 37, endPercent: 45 },
         { pose: "windup", startPercent: 45, endPercent: 58 },
         { pose: "throw", startPercent: 58, endPercent: 81 },
         { pose: "closed", startPercent: 81, endPercent: 100 },
