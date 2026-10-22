@@ -10,7 +10,6 @@ import {
   type BearyThresholds,
 } from "@/app/beary-thresholds";
 import {
-  bearyStageAfterCompletedDay,
   bearyStageProgressFrom,
   isBearyStage,
   type BearyStage,
@@ -271,9 +270,7 @@ async function resolveBearyProgress(
   db: LunchStarsDatabase,
   lunchGroupId: number,
   window: LeaderboardWindow,
-  schoolTotalToday: number,
   thresholds: BearyThresholds,
-  dailyDropLimit: number,
 ) {
   const activeDay = currentBearyDay(window);
   await prepare(
@@ -284,7 +281,7 @@ async function resolveBearyProgress(
     [lunchGroupId, activeDay.start, activeDay.end],
   ).run();
 
-  let state = await queryOne<BearyStateRow>(
+  const state = await queryOne<BearyStateRow>(
     db,
     `SELECT stage, day_start AS dayStart, day_end AS dayEnd,
             updated_at AS updatedAt
@@ -294,50 +291,14 @@ async function resolveBearyProgress(
   );
   if (!state) throw new ApiError(500, "Beary’s daily stage could not be loaded.");
 
-  if (state.dayStart < activeDay.start) {
-    const wasBackfilledAfterItsDay = state.updatedAt >= state.dayEnd;
-    let nextStartStage: BearyStage = "baby";
-    if (!wasBackfilledAfterItsDay) {
-      const priorStartStage: BearyStage = isBearyStage(state.stage) ? state.stage : "baby";
-      const priorTotal = await activePointTotal(db, lunchGroupId, {
-        start: state.dayStart,
-        end: state.dayEnd,
-      });
-      nextStartStage = bearyStageAfterCompletedDay(
-        priorStartStage,
-        priorTotal,
-        thresholds,
-        dailyDropLimit,
-      );
-    }
-    const updatedAt = new Date().toISOString();
-    await prepare(
-      db,
-      `UPDATE beary_group_state
-       SET stage = ?, day_start = ?, day_end = ?, updated_at = ?
-       WHERE lunch_group_id = ? AND day_start = ?`,
-      [
-        nextStartStage,
-        activeDay.start,
-        activeDay.end,
-        updatedAt,
-        lunchGroupId,
-        state.dayStart,
-      ],
-    ).run();
-    state = await queryOne<BearyStateRow>(
-      db,
-      `SELECT stage, day_start AS dayStart, day_end AS dayEnd,
-              updated_at AS updatedAt
-       FROM beary_group_state
-       WHERE lunch_group_id = ?`,
-      [lunchGroupId],
-    );
-    if (!state) throw new ApiError(500, "Beary’s daily stage could not be updated.");
-  }
+  // Keep the saved starting stage and every partial star across date changes.
+  const earnedStars = await activePointTotal(db, lunchGroupId, {
+    start: state.dayStart,
+    end: window.now,
+  });
 
   const dayStartStage: BearyStage = isBearyStage(state.stage) ? state.stage : "baby";
-  return bearyStageProgressFrom(dayStartStage, schoolTotalToday, thresholds);
+  return bearyStageProgressFrom(dayStartStage, earnedStars, thresholds);
 }
 
 export async function getLeaderboard(now = new Date()) {
@@ -345,7 +306,7 @@ export async function getLeaderboard(now = new Date()) {
   const lunchGroupId = await activeLunchGroupId(db);
   const window = leaderboardWindow(now);
   const buckets: Array<{ key: string; range: ScoreBucket }> = [
-    { key: "today", range: window.today },
+    { key: "today", range: { start: "0000-01-01T00:00:00.000Z", end: window.now } },
     { key: "week", range: window.week },
     { key: "month", range: window.month },
     ...window.daily.map((range, index) => ({ key: `day${index}`, range })),
@@ -386,7 +347,7 @@ export async function getLeaderboard(now = new Date()) {
          AND pe.created_at >= ?
          AND pe.created_at < ?
        GROUP BY pe.class_id`,
-      [...bucketBindings, lunchGroupId, window.earliest, window.now],
+      [...bucketBindings, lunchGroupId, "0000-01-01T00:00:00.000Z", window.now],
     ),
     queryOne<BearySettingsRow>(
       db,
@@ -459,9 +420,7 @@ export async function getLeaderboard(now = new Date()) {
     db,
     lunchGroupId,
     window,
-    schoolTotalToday,
     bearyThresholds,
-    dailyDropLimit,
   );
   const stateRow = await queryOne<{ updatedAt: string | null }>(
     db,
@@ -777,7 +736,7 @@ export async function endLunch(now = new Date()) {
     return { success: true, ceremony: existingCeremony, alreadyRunning: true };
   }
 
-  const { today } = leaderboardWindow(now);
+  const today = { start: "0000-01-01T00:00:00.000Z", end: now.toISOString() };
   const totals = await queryAll<{ classId: number; total: number }>(
     db,
     `SELECT pe.class_id AS classId, COUNT(*) AS total
@@ -876,7 +835,7 @@ export function validExpectedTotal(value: unknown) {
 export async function resetToday(expectedTotal: number, now = new Date()) {
   const db = await ensureDatabase();
   const lunchGroupId = await activeLunchGroupId(db);
-  const { today } = leaderboardWindow(now);
+  const today = { start: "0000-01-01T00:00:00.000Z", end: now.toISOString() };
   const resetAt = now.toISOString();
   const resetEvents = await queryAll<{ id: number; batchId: string }>(
     db,
@@ -943,6 +902,14 @@ export async function resetToday(expectedTotal: number, now = new Date()) {
       "Today’s stars changed. Review the new total before resetting.",
     );
   }
+
+  await prepare(
+    db,
+    `UPDATE beary_group_state
+     SET stage = 'baby', day_start = ?, day_end = ?, updated_at = ?
+     WHERE lunch_group_id = ?`,
+    [resetAt, leaderboardWindow(now).today.end, resetAt, lunchGroupId],
+  ).run();
 
   return {
     success: true,

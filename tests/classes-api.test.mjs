@@ -226,7 +226,7 @@ test("end lunch is protected, tie-aware, durable, and safe to retry", async () =
   assert.match(endSource, /WHERE id = 1 AND lunch_group_id = \? AND ends_at > \?/);
   assert.match(endSource, /existingQuestionDuration <= LUNCH_CEREMONY_QUESTION_MS/);
   assert.match(endSource, /alreadyRunning: true/);
-  assert.match(endSource, /const \{ today \} = leaderboardWindow\(now\)/);
+  assert.match(endSource, /const today = \{ start: "0000-01-01T00:00:00.000Z", end: now\.toISOString\(\) \}/);
   assert.match(
     endSource,
     /WHERE pb\.undone_at IS NULL[\s\S]*pe\.undone_at IS NULL[\s\S]*c\.lunch_group_id = \?[\s\S]*pe\.created_at >= \?[\s\S]*pe\.created_at < \?[\s\S]*\[lunchGroupId, today\.start, today\.end\]/,
@@ -239,7 +239,7 @@ test("end lunch is protected, tie-aware, durable, and safe to retry", async () =
   assert.match(endSource, /JSON\.stringify\(winnerClassIds\)/);
 });
 
-test("today reset is protected, bounded to Central time, and audit preserving", async () => {
+test("group reset is protected, includes all accumulated stars, and preserves audit records", async () => {
   const [route, service] = await Promise.all([
     readFile(new URL("../app/api/points/reset-today/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../lib/server/lunch-stars.ts", import.meta.url), "utf8"),
@@ -256,7 +256,7 @@ test("today reset is protected, bounded to Central time, and audit preserving", 
   const resetEnd = service.indexOf("export function validResetAllConfirmation", resetStart);
   assert.ok(resetStart >= 0 && resetEnd > resetStart, "resetToday service should be present");
   const resetSource = service.slice(resetStart, resetEnd);
-  assert.match(resetSource, /const \{ today \} = leaderboardWindow\(now\)/);
+  assert.match(resetSource, /const today = \{ start: "0000-01-01T00:00:00.000Z", end: now\.toISOString\(\) \}/);
   assert.match(resetSource, /UPDATE point_events[\s\S]*SET undone_at = \?/);
   assert.match(
     resetSource,

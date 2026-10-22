@@ -1,6 +1,6 @@
 # Lunch Stars
 
-Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early elementary classrooms. Teachers can select one or more classrooms, award one star to each, and undo mistakes. The read-only kid board updates automatically and shows today and this week without collecting any student information.
+Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early elementary classrooms. Teachers can select one or more classrooms, award one star to each, and undo mistakes. The read-only kid board updates automatically and shows current accumulated scores and this week without collecting any student information.
 
 ## What is included
 
@@ -8,11 +8,11 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - One shared app password protecting the kid board, teacher tools, and data APIs with a signed session cookie
 - Multi-class star awards and one-tap batch undo
 - Event history stored in Cloudflare D1
-- Chicago-time daily and weekly leaderboard totals
+- Persistent current scores plus Chicago-time daily and weekly history
 - Three independent lunch groups—Kindergarten, 1st Grade, and 2nd Grade—with a teacher-controlled active group that also switches the projected board
 - Three protected lunch groups; switching the active group scopes both scoring and classroom setup, and existing classrooms begin in Kindergarten
 - Compact classroom creation, removal, inline label editing, and direct avatar replacement in the teacher corner
-- Guarded controls to reset today or clear every recorded star and return Beary to Baby; normal daily totals roll over automatically at midnight Central Time
+- Guarded controls to reset today or clear every recorded star and return Beary to Baby; scores and Beary progress persist until a teacher manually resets them
 - A teacher-triggered End Lunch finale that briefly builds suspense, then celebrates every classroom tied for the day’s most stars
 - Full-screen child display that picks up phone awards in about 0–1.5 seconds while projected
 - A projector-first stage with tall mascot leaderboard lanes and compact child-facing controls
@@ -20,8 +20,8 @@ Lunch Stars is a cheerful, picture-first lunchtime behavior tracker for early el
 - One large, countable star for every classroom point, dropping down its lane with a bounce and confetti celebration
 - Beary grows through six illustrated stages—Baby, Toddler, Kid, Cool Teen, Office Adult, and Swole—while eating and chomping the group’s stars
 - Beary’s entire sidebar fills with magical star liquid to show exact progress through the current stage before he transforms
-- Beary carries earned stages into the next tracked day; partial sidebar progress starts fresh each day the board is used
-- Protected teacher controls set the five strictly increasing stage totals and an optional daily minimum; missing that minimum drops Beary by exactly one stage
+- Beary keeps earned stages and partial sidebar progress across days until a manual reset
+- Protected teacher controls set the five strictly increasing stage totals and an optional daily minimum; the saved daily minimum is inactive while automatic resets are disabled
 - Teachers choose which Swole Beary the board shows—Classic, Cheer, Marching Band, or Football—and each one brings its own arrival and star-throwing celebration
 - A teacher-chosen board theme, with three Halloween-free fall dresses—Falling leaves, Pumpkin patch and Fall foliage—each bringing its own sky, its own scenery, its own leaf motion and its own Swole Beary
 - Six illustrated teacher avatars mapped to the original six classrooms, with animal-picture fallbacks for added rooms
@@ -54,7 +54,7 @@ The projected board checks for authoritative score changes every 1.5 seconds whi
 
 The scoreboard is not stored in the browser. During local development, Wrangler keeps the D1 data in a private SQLite file under `.wrangler/state/v3/d1/`; that directory is ignored by Git. After deployment, the same tables live in the Cloudflare D1 database bound as `DB`. Redeploying the site does not erase the score history.
 
-`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the current avatar ID, one lunch-group assignment, and whether the classroom is archived. Removing a classroom archives it and releases its avatar instead of deleting its historical stars; archived classrooms no longer appear in setup, scoring, leaderboards, or Beary totals. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; replacing a classroom avatar assigns the new blob and deletes the previous one in the same database operation. Avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual daily reset marks only the active group’s point events as undone instead of deleting records or changing another group. `beary_settings` stores the shared stage goals, the optional daily minimum, and which Swole Beary the board wears; `beary_group_state` stores each lunch group’s independent starting stage for its current tracked day. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Weekends are tracked whenever a group’s board is used, while unopened days are skipped rather than treated as zero-star days. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
+`lunch_groups` stores the three fixed grade groups, and `lunch_group_state` records which one is currently shown and scored. `classes` stores classroom labels, picture friends, the current avatar ID, one lunch-group assignment, and whether the classroom is archived. Removing a classroom archives it and releases its avatar instead of deleting its historical stars; archived classrooms no longer appear in setup, scoring, leaderboards, or Beary totals. `classroom_avatars` stores each 256×256 WebP image as a bounded binary blob; replacing a classroom avatar assigns the new blob and deletes the previous one in the same database operation. Avatar bytes are returned through a password-protected, cacheable image route and never included in leaderboard JSON. Each award is an append-only record in `point_events`, grouped into an undoable action in `point_batches`. A manual group reset marks all of the active group’s point events as undone and returns its Beary to Baby instead of deleting records or changing another group. `beary_settings` stores the shared stage goals, the optional daily minimum, and which Swole Beary the board wears; `beary_group_state` stores each lunch group’s independent starting stage and progress start time until a manual reset. The legacy `beary_state` row is retained only to migrate existing installations safely. `lunch_ceremony` temporarily stores the active group’s End Lunch timing and winning classroom IDs so a teacher’s phone can cue the projected board. Calendar changes do not reset scores, partial progress, or Beary’s stage. Existing active historical stars are included in current scores. `login_attempts` stores only teacher-login throttle state. There are no student records. Browser `localStorage` and `BroadcastChannel` carry only a short-lived refresh hint so another open board checks D1 sooner; they never hold the scores.
 
 ## Choosing a board theme
 

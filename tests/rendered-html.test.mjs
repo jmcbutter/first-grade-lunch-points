@@ -680,7 +680,7 @@ test("teacher portal can rename, remove, and change classroom avatars", async ()
   assert.match(styles, /\.classroom-editor__delete-confirm\s*\{/);
 });
 
-test("teacher portal explains automatic rollover and safely confirms a manual reset", async () => {
+test("teacher portal explains manual resets and safely confirms a manual reset", async () => {
   const [teacher, liveBridge, styles] = await Promise.all([
     readFile(new URL("../app/teacher/TeacherDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/lunch-stars-live.ts", import.meta.url), "utf8"),
@@ -689,11 +689,11 @@ test("teacher portal explains automatic rollover and safely confirms a manual re
 
   assert.match(teacher, /window\.setInterval\(refreshWhenVisible, 15_000\)/);
   assert.match(teacher, /document\.visibilityState === "visible"/);
-  assert.match(teacher, /Automatic at midnight Central/);
-  assert.match(teacher, /Today automatically starts at zero at midnight Central Time\./);
-  assert.match(teacher, /This week’s total stays available\./);
+  assert.match(teacher, /Manual reset only/);
+  assert.match(teacher, /Scores and Beary’s progress carry over across days\./);
+  assert.match(teacher, /Reset this lunch group when you are ready\./);
   assert.match(teacher, /const \[isConfirmingReset, setIsConfirmingReset\] = useState\(false\)/);
-  assert.match(teacher, /className="today-reset__confirm"[\s\S]*aria-label="Confirm today’s star reset"/);
+  assert.match(teacher, /className="today-reset__confirm"[\s\S]*aria-label="Confirm this group’s star reset"/);
   assert.match(teacher, /onClick=\{\(\) => setIsConfirmingReset\(true\)\}/);
   assert.match(teacher, /Keep stars[\s\S]*<\/button>/);
   assert.match(teacher, /const resetCancelButton = useRef<HTMLButtonElement \| null>\(null\)/);

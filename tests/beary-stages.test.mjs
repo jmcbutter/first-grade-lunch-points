@@ -471,10 +471,8 @@ test("Beary goals persist globally while daily progress is isolated by lunch gro
   assert.match(service, /function dailyDropLimitFromRow\(row: BearySettingsRow \| null\)/);
   assert.match(service, /INSERT OR IGNORE INTO beary_group_state[\s\S]*\(lunch_group_id, stage, day_start, day_end\)/);
   assert.match(service, /updated_at AS updatedAt/);
-  assert.match(service, /const wasBackfilledAfterItsDay = state\.updatedAt >= state\.dayEnd/);
-  assert.match(service, /if \(!wasBackfilledAfterItsDay\)/);
-  assert.match(service, /bearyStageAfterCompletedDay\(/);
-  assert.match(service, /WHERE lunch_group_id = \? AND day_start = \?/);
+  assert.doesNotMatch(service, /bearyStageAfterCompletedDay\(/);
+  assert.match(service, /start: state\.dayStart,[\s\S]*end: window\.now/);
   assert.match(service, /SELECT MAX\(updated_at\) FROM beary_group_state/);
 });
 
@@ -676,7 +674,7 @@ test("leaderboard, projector, and teacher portal carry saved Beary goals live", 
   );
   assert.match(teacher, /body: JSON\.stringify\(\{[\s\S]*\.\.\.parsedDraft,[\s\S]*dailyDropLimit: parsedDailyDropLimit/);
   assert.match(teacher, /Daily stage safety goal/);
-  assert.match(teacher, /Use 0 to turn drops off/);
+  assert.match(teacher, /Automatic stage drops are disabled/);
   assert.match(
     teacher,
     /id="beary-daily-drop-limit"[\s\S]*name="dailyDropLimit"[\s\S]*min="0"[\s\S]*max="999"/,

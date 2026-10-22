@@ -856,10 +856,11 @@ function BearyStageSettings({
           <span aria-hidden="true">🛡️</span>
           <span>
             <strong>Daily stage safety goal</strong>
-            <small>Earn at least this many stars each day the board is used or Beary drops back one stage. Use 0 to turn drops off.</small>
+            <small>Automatic stage drops are disabled. This saved setting is inactive.</small>
           </span>
           <span>
             <input
+              disabled
               id="beary-daily-drop-limit"
               name="dailyDropLimit"
               type="number"
@@ -1195,7 +1196,7 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
         return;
       }
       if (!response.ok) {
-        setError(await getErrorMessage(response, "Today’s stars could not be reset."));
+        setError(await getErrorMessage(response, "Current stars could not be reset."));
         setIsConfirmingReset(false);
         await loadDashboard();
         return;
@@ -1210,12 +1211,12 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
       setLastAwardBatchId(null);
       setIsConfirmingReset(false);
       setMessage(
-        `${result.resetCount ?? expectedTotal} ${expectedTotal === 1 ? "star was" : "stars were"} reset for today.`,
+        `${result.resetCount ?? expectedTotal} ${expectedTotal === 1 ? "star was" : "stars were"} reset for this group.`,
       );
       announceLunchStarsChange("points-reset");
       await loadDashboard();
     } catch {
-      setError("Today’s stars could not be reset. Please try again.");
+      setError("Current stars could not be reset. Please try again.");
     } finally {
       setIsResetting(false);
     }
@@ -1505,18 +1506,18 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
         <details className="today-reset">
           <summary>
             <span aria-hidden="true">🌙</span>
-            Today’s stars
-            <small>Automatic at midnight Central</small>
+            Current stars
+            <small>Manual reset only</small>
           </summary>
           <div className="today-reset__content">
             <div>
-              <strong>No daily reset is normally needed.</strong>
-              <p>Today automatically starts at zero at midnight Central Time. This week’s total stays available.</p>
+              <strong>Stars stay until you reset them.</strong>
+              <p>Scores and Beary’s progress carry over across days. Reset this lunch group when you are ready.</p>
             </div>
             {isConfirmingReset ? (
-              <div className="today-reset__confirm" role="group" aria-label="Confirm today’s star reset">
+              <div className="today-reset__confirm" role="group" aria-label="Confirm this group’s star reset">
                 <strong>Reset all {todayTotal} {todayTotal === 1 ? "star" : "stars"} for {activeLunchGroup.name} now?</strong>
-                <p>This removes this group’s stars from today and this week. Other lunch groups are not affected.</p>
+                <p>This clears this group’s stars and returns its Beary to Baby. Other lunch groups are not affected.</p>
                 <div>
                   <button
                     className="danger-button"
@@ -1544,8 +1545,8 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
                 disabled={todayTotal === 0 || isResettingAll}
               >
                 {todayTotal === 0
-                  ? "Today is already at zero"
-                  : `Reset today’s ${todayTotal} ${todayTotal === 1 ? "star" : "stars"}`}
+                  ? "This group is already at zero"
+                  : `Reset this group’s ${todayTotal} ${todayTotal === 1 ? "star" : "stars"}`}
               </button>
             )}
           </div>
@@ -1599,10 +1600,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
         </details>
 
         <div className="teacher-day-total">
-          <div className="today-mini-total" aria-label={`${todayTotal} total stars today`}>
+          <div className="today-mini-total" aria-label={`${todayTotal} total stars`}>
             <span aria-hidden="true">⭐</span>
             <strong>{todayTotal}</strong>
-            <small>together today</small>
+            <small>together</small>
           </div>
         </div>
       </main>

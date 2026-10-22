@@ -60,7 +60,7 @@ const timeframeOptions: Array<{
   pictureIcon: string;
   pictureCount: number;
 }> = [
-  { id: "today", icon: "☀️", label: "Today", pictureIcon: "🍽️", pictureCount: 1 },
+  { id: "today", icon: "☀️", label: "Current", pictureIcon: "🍽️", pictureCount: 1 },
   { id: "week", icon: "🗓️", label: "This week", pictureIcon: "🍽️", pictureCount: 5 },
 ];
 
@@ -204,7 +204,7 @@ function VerticalLeaderboard({
   registerRow: (id: number, node: HTMLElement | null) => void;
 }) {
   const isToday = timeframe === "today";
-  const periodLabel = isToday ? "today" : "this week";
+  const periodLabel = isToday ? "since the last reset" : "this week";
   const maxScore = Math.max(...classes.map((classroom) => metricFor(classroom, timeframe)), 0);
   const ranks = new Map<number, number>();
   let denseRank = 0;
@@ -222,7 +222,7 @@ function VerticalLeaderboard({
       style={{ "--lane-count": classes.length } as React.CSSProperties}
       data-density={classes.length <= 6 ? "roomy" : classes.length <= 8 ? "medium" : "crowded"}
       role="list"
-      aria-label={`${isToday ? "Today’s" : "This week’s"} vertical classroom star leaderboard`}
+      aria-label={`${isToday ? "Current" : "This week’s"} vertical classroom star leaderboard`}
     >
       {classes.map((classroom) => {
         const score = metricFor(classroom, timeframe);
@@ -915,10 +915,10 @@ export function LunchStarsBoard() {
             </span>
           </div>
           <div className="school-summary__title">
-            <span className="school-summary__total" aria-label={`${payload.schoolTotalToday} stars today`}>
+            <span className="school-summary__total" aria-label={`${payload.schoolTotalToday} current stars`}>
               <strong>{payload.schoolTotalToday}</strong>
               <span aria-hidden="true">★</span>
-              <small>stars today</small>
+              <small>current stars</small>
             </span>
             <div>
               <strong>Feed Beary!</strong>
